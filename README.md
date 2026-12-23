@@ -52,3 +52,7 @@ JDK 17 and the Android SDK (platform 35). No libraries besides Android itself.
 The release build is signed when there is a `keystore.properties` (`storeFile`, `storePassword`, `keyAlias`) next to `settings.gradle`; otherwise it comes out unsigned.
 
 `proto/` is the protocol in plain Java, without Android; the rest is the app. To try the screens without a PSP, run `FakePspMain` from the tests and `adb reverse tcp:5560 tcp:5560`, then connect to `127.0.0.1`.
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).

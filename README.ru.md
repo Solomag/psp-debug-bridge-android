@@ -52,3 +52,7 @@ JDK 17 и Android SDK (платформа 35). Библиотек, кроме с
 Релизная сборка подписывается, если рядом с `settings.gradle` лежит `keystore.properties` (`storeFile`, `storePassword`, `keyAlias`); без него APK получится неподписанным.
 
 `proto/` — протокол на чистом Java, без Android; остальное — приложение. Чтобы посмотреть экраны без PSP, запустите `FakePspMain` из тестов, выполните `adb reverse tcp:5560 tcp:5560` и подключитесь к `127.0.0.1`.
+
+## Лицензия
+
+GPL-3.0, см. [LICENSE](LICENSE).
