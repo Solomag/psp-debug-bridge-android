@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 054C:01CE, the pspdb plugin's own USB device -->
+    <usb-device vendor-id="1356" product-id="462"/>
+</resources>

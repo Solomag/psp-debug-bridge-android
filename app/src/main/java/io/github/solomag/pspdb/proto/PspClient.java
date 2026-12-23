@@ -118,6 +118,16 @@ public final class PspClient {
         if (l != null) l.abort();
     }
 
+    /** Any thread: whatever runs now fails soon; the next command connects again. */
+    public void breakLink() {
+        Link l = link;
+        if (l != null) l.abort();
+    }
+
+    public boolean isOpen() {
+        return link != null;
+    }
+
     private void checkAborted() throws PspException {
         if (aborted) throw new PspException(PspException.Kind.CANCELLED, "aborted");
     }
@@ -319,7 +329,7 @@ public final class PspClient {
             sendRequest(l, CMD_GETFILE, p.length, 0, 0, p);
             int status = readHead(l);
             if (status < 0) {
-                readPayload(l, OutputStream.nullOutputStream(), MAX_REPLY);
+                readPayload(l, new ByteArrayOutputStream(), MAX_REPLY);
                 check(status);
             }
             OutputStream counted = new OutputStream() {

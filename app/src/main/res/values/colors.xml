@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">#0E1116</color>
+    <color name="surface">#1A2029</color>
+    <color name="line">#2B3440</color>
+    <color name="text">#E8ECF1</color>
+    <color name="muted">#93A0B0</color>
+    <color name="accent">#7FB2FF</color>
+    <color name="danger">#FF8A80</color>
+    <!-- the four symbols of the PSP's buttons -->
+    <color name="triangle">#5CCB9A</color>
+    <color name="circle">#F0787A</color>
+    <color name="cross">#7FB2FF</color>
+    <color name="square">#E39AD0</color>
+</resources>

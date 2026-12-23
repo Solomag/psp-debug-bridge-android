@@ -1,0 +1,219 @@
+package io.github.solomag.pspdb;
+
+import android.os.Handler;
+import android.os.Looper;
+import io.github.solomag.pspdb.proto.Frame;
+import io.github.solomag.pspdb.proto.PadState;
+import io.github.solomag.pspdb.proto.PspClient;
+import io.github.solomag.pspdb.proto.PspException;
+import java.io.IOException;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * One PSP the user is connected to. All its traffic runs on one thread, in order: the plugin answers
+ * one command at a time. The live picture is a task that queues itself again, so other commands get
+ * their turn between two pictures. Callbacks come on the main thread and stop with {@link #end}.
+ */
+final class Session {
+    interface Work<T> {
+        T run(PspClient client) throws IOException;
+    }
+
+    interface Done<T> {
+        void on(T result);
+    }
+
+    interface Fail {
+        void on(IOException error);
+    }
+
+    interface Live {
+        void frame(Frame frame, float fps);
+
+        /** The picture stopped; it is tried again by itself. */
+        void broken(IOException error);
+    }
+
+    private static final long BACK_LIMIT_MS = 180_000, GONE_LIMIT_MS = 30_000;
+
+    final String title;
+    final boolean usb;
+    final PadState pad = new PadState();
+    private final PspClient client;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ScheduledThreadPoolExecutor thread = new ScheduledThreadPoolExecutor(1);
+    private volatile boolean ended;
+    private volatile boolean visible = true;
+    private volatile int liveTurn;      // odd while a live picture runs; each start and stop changes it
+
+    // the connection thread's own
+    private boolean padHeld;
+    private long frameMs = 200;
+    private int frames;
+    private long framesSince;
+    private float fps;
+
+    Session(String title, boolean usb, PspClient.Connector connector) {
+        this.title = title;
+        this.usb = usb;
+        client = new PspClient(connector);
+        thread.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
+    }
+
+    <T> void run(Work<T> work, Done<T> done, Fail fail) {
+        thread.execute(() -> {
+            try {
+                T r = work.run(client);
+                post(() -> done.on(r));
+            } catch (IOException e) {
+                post(() -> fail.on(e));
+            } catch (RuntimeException e) {      // a file provider's, for one; the stream may be out of step
+                client.close();
+                post(() -> fail.on(new PspException(PspException.Kind.LOCAL_IO, String.valueOf(e.getMessage()), e)));
+            }
+            if (!visible) client.close();
+        });
+    }
+
+    void post(Runnable r) {
+        main.post(() -> {
+            if (!ended) r.run();
+        });
+    }
+
+    /** Makes the command in progress fail now (a cancelled transfer); the next one connects again. */
+    void breakLink() {
+        client.breakLink();
+    }
+
+    /** In the background the connection is given up: the plugin serves one client, and it may be another's turn. */
+    void setVisible(boolean now) {
+        visible = now;
+        if (!now) thread.execute(client::close);
+    }
+
+    // ---------------------------------------------------------------- live picture
+
+    void startLive(boolean half, Live live) {
+        stopLive();
+        int turn = ++liveTurn;
+        thread.execute(() -> {
+            frames = 0;
+            fps = 0;
+            framesSince = System.nanoTime();
+            step(turn, half, live);
+        });
+    }
+
+    void stopLive() {
+        if ((liveTurn & 1) == 0) return;
+        liveTurn++;
+        pad.reset();
+        thread.execute(this::release);
+    }
+
+    private void release() {
+        if (!padHeld) return;
+        padHeld = false;
+        if (!client.isOpen()) return;       // the PSP let go when the connection ended
+        try {
+            client.pad(0, 0, 0);
+        } catch (IOException ignored) {
+            // it lets go by itself at the deadline
+        }
+    }
+
+    private void step(int turn, boolean half, Live live) {
+        if (turn != liveTurn) return;
+        try {
+            if (pad.takeHome()) client.home();
+            PadState.Command c = pad.next(System.nanoTime(), frameMs);
+            if (c != null) {
+                padHeld = c.holdMs > 0;
+                client.pad(c.buttons, c.holdMs, c.stick);
+            }
+            long t = System.nanoTime();
+            Frame f = client.liveShot(half);
+            long now = System.nanoTime();
+            frameMs = Math.max((now - t) / 1_000_000, frameMs * 8 / 10);
+            frames++;
+            if (now - framesSince >= 2_000_000_000L) {
+                fps = frames * 1e9f / (now - framesSince);
+                frames = 0;
+                framesSince = now;
+            }
+            float shown = fps;
+            post(() -> {
+                if (turn == liveTurn) live.frame(f, shown);
+            });
+            thread.execute(() -> step(turn, half, live));
+        } catch (IOException e) {
+            if (!client.isOpen()) {         // a break: nothing may stay pressed, also not after the return
+                padHeld = false;
+                pad.reset();
+            }
+            post(() -> {
+                if (turn == liveTurn) live.broken(e);
+            });
+            thread.schedule(() -> step(turn, half, live), 1, TimeUnit.SECONDS);
+        }
+    }
+
+    // ---------------------------------------------------------------- restarts
+
+    /** Runs a command after which the PSP leaves, then waits until it answers again. */
+    void leave(Work<Void> work, Runnable left, Runnable back, Fail fail) {
+        thread.execute(() -> {
+            try {
+                work.run(client);
+            } catch (IOException e) {
+                post(() -> fail.on(e));
+                return;
+            }
+            post(left);
+            long now = System.nanoTime();
+            thread.schedule(() -> waitBack(now, false, back, fail), 2, TimeUnit.SECONDS);
+        });
+    }
+
+    private void waitBack(long since, boolean gone, Runnable back, Fail fail) {
+        long ms = (System.nanoTime() - since) / 1_000_000;
+        IOException why = null;
+        try {
+            client.connect();
+        } catch (IOException e) {
+            why = e;
+        }
+        // an answer before it was seen gone is the old program's: it leaves a moment after replying
+        if (why == null && (gone || ms > GONE_LIMIT_MS)) {
+            if (!visible) client.close();
+            post(back);
+            return;
+        }
+        client.close();
+        if (ended) return;
+        if (ms > BACK_LIMIT_MS) {
+            IOException last = why != null ? why : new PspException(PspException.Kind.UNREACHABLE, "not back");
+            post(() -> fail.on(last));
+            return;
+        }
+        boolean nowGone = gone || why != null;
+        thread.schedule(() -> waitBack(since, nowGone, back, fail), 2, TimeUnit.SECONDS);
+    }
+
+    // ---------------------------------------------------------------- end
+
+    void end() {
+        if (ended) return;
+        stopLive();
+        ended = true;
+        thread.execute(() -> {
+            client.close();
+            thread.shutdownNow();
+        });
+        // a command stuck in a dead connection does not hold the thread for long
+        main.postDelayed(client::abort, 1500);
+    }
+}

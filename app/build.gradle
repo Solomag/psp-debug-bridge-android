@@ -1,5 +1,10 @@
 plugins { id 'com.android.application' }
 
+// the release key stays outside git; without it the release APK is built unsigned
+def keys = new Properties()
+def keyFile = rootProject.file('keystore.properties')
+if (keyFile.exists()) keyFile.withInputStream { keys.load(it) }
+
 android {
     namespace 'io.github.solomag.pspdb'
     compileSdk 35
@@ -12,8 +17,17 @@ android {
         versionName '0.1.0'
         resourceConfigurations += ['en', 'ru']
     }
+    signingConfigs {
+        if (keyFile.exists()) release {
+            storeFile rootProject.file(keys.storeFile)
+            storePassword keys.storePassword
+            keyAlias keys.keyAlias
+            keyPassword keys.storePassword
+        }
+    }
     buildTypes {
         release {
+            if (keyFile.exists()) signingConfig signingConfigs.release
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
