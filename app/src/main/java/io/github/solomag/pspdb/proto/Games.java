@@ -3,6 +3,7 @@ package io.github.solomag.pspdb.proto;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 /** What can be started from the Memory Stick; ISO and PSP/GAME may have one level of category folders. */
 public final class Games {
@@ -11,21 +12,21 @@ public final class Games {
     private Games() {
     }
 
-    /** Full paths: ISO/CSO files, then the EBOOT.PBP of homebrew. */
-    public static List<String> find(PspClient c) throws IOException {
+    /** Full paths: ISO/CSO files, then the EBOOT.PBP of homebrew. One request per folder; stops between two of them. */
+    public static List<String> find(PspClient c, BooleanSupplier stop) throws IOException {
         List<String> out = new ArrayList<>();
-        for (DirEntry e : sorted(c, "ms0:/ISO")) {
+        for (DirEntry e : sorted(c, stop, "ms0:/ISO")) {
             String p = ISO + e.name;
             if (!e.dir && PspText.isIso(e.name)) out.add(p);
             else if (e.dir && !e.name.equalsIgnoreCase("VIDEO"))
-                for (DirEntry in : sorted(c, p)) if (!in.dir && PspText.isIso(in.name)) out.add(p + "/" + in.name);
+                for (DirEntry in : sorted(c, stop, p)) if (!in.dir && PspText.isIso(in.name)) out.add(p + "/" + in.name);
         }
-        for (DirEntry e : sorted(c, "ms0:/PSP/GAME")) {
+        for (DirEntry e : sorted(c, stop, "ms0:/PSP/GAME")) {
             if (!e.dir) continue;
-            List<DirEntry> inside = sorted(c, HOMEBREW + e.name);
+            List<DirEntry> inside = sorted(c, stop, HOMEBREW + e.name);
             if (addEboot(out, HOMEBREW + e.name, inside)) continue;
             for (DirEntry in : inside)
-                if (in.dir) addEboot(out, HOMEBREW + e.name + "/" + in.name, sorted(c, HOMEBREW + e.name + "/" + in.name));
+                if (in.dir) addEboot(out, HOMEBREW + e.name + "/" + in.name, sorted(c, stop, HOMEBREW + e.name + "/" + in.name));
         }
         return out;
     }
@@ -45,7 +46,8 @@ public final class Games {
         return false;
     }
 
-    private static List<DirEntry> sorted(PspClient c, String dir) throws IOException {
+    private static List<DirEntry> sorted(PspClient c, BooleanSupplier stop, String dir) throws IOException {
+        if (stop.getAsBoolean()) throw new PspException(PspException.Kind.CANCELLED, "cancelled");
         List<DirEntry> out;
         try {
             out = c.list(dir);

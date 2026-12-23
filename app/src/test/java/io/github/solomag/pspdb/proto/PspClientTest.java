@@ -119,16 +119,20 @@ public class PspClientTest {
     }
 
     @Test public void findsGamesAlsoInCategories() throws IOException {
-        assertTrue(Games.find(c).isEmpty());
+        assertTrue(Games.find(c, () -> false).isEmpty());
         for (String f : new String[]{"ISO/", "ISO/b.iso", "ISO/A.CSO", "ISO/readme.txt", "ISO/CAT_x/", "ISO/CAT_x/c.cso", "ISO/VIDEO/", "ISO/VIDEO/film.iso",
                 "PSP/", "PSP/GAME/", "PSP/GAME/HELLO/", "PSP/GAME/HELLO/EBOOT.PBP", "PSP/GAME/HELLO/data/", "PSP/GAME/HELLO/data/EBOOT.PBP",
                 "PSP/GAME/CAT_Apps/", "PSP/GAME/CAT_Apps/Tool/", "PSP/GAME/CAT_Apps/Tool/eboot.pbp", "PSP/GAME/CAT_Apps/empty/", "PSP/GAME/UPDATE/"})
             psp.files.put("ms0:/" + f, new byte[0]);
-        List<String> l = Games.find(c);
+        List<String> l = Games.find(c, () -> false);
         assertEquals(List.of("ms0:/ISO/A.CSO", "ms0:/ISO/b.iso", "ms0:/ISO/CAT_x/c.cso", "ms0:/PSP/GAME/CAT_Apps/Tool/eboot.pbp",
                 "ms0:/PSP/GAME/HELLO/EBOOT.PBP"), l);
         assertEquals("CAT_x/c.cso", Games.title(l.get(2)));
         assertEquals("CAT_Apps/Tool", Games.title(l.get(3)));
+        int[] asked = {0};
+        fails(PspException.Kind.CANCELLED, () -> Games.find(c, () -> ++asked[0] > 3));
+        assertEquals(4, asked[0]);
+        c.info();       // the connection is still good
     }
 
     @Test public void filesGoBothWays() throws IOException {

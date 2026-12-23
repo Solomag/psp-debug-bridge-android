@@ -42,6 +42,7 @@ public final class MainActivity extends Activity {
     private UsbManager usb;
 
     private Session session;            // connected, or being connected
+    android.app.AlertDialog searching;  // the search for games, while it runs
     private boolean connected, leaving, started;
     private Panel[] panels;
     private int tab;
@@ -131,6 +132,7 @@ public final class MainActivity extends Activity {
         started = false;
         connect.stopSearch();
         if (connected && !leaving) panels[tab].shut();
+        stopSearch();
         if (session != null) session.setVisible(false);
     }
 
@@ -198,9 +200,15 @@ public final class MainActivity extends Activity {
         }, e -> disconnect(Ui.explain(this, e, s.usb)));
     }
 
+    private void stopSearch() {
+        if (searching != null) searching.dismiss();
+        searching = null;
+    }
+
     /** Back to the connect screen; the text says why when the user did not ask for it. */
     void disconnect(CharSequence why) {
         if (session == null) return;
+        stopSearch();
         if (connected && !leaving) panels[tab].shut();
         String cut = connected ? ((FilesPanel) panels[1]).ended() : null;
         if (cut != null) why = why == null ? cut : why + "\n\n" + cut;

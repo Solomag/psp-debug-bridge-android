@@ -4,6 +4,7 @@ import android.app.AlertDialog;
 import io.github.solomag.pspdb.proto.Games;
 import io.github.solomag.pspdb.proto.PspClient;
 import io.github.solomag.pspdb.proto.PspText;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Starting games, restarting the PSP. */
 final class Launch {
@@ -36,8 +37,16 @@ final class Launch {
 
     /** Everything that can be started, to choose from. */
     static void choose(MainActivity host, Session session) {
-        Ui.toast(host, host.getString(R.string.reading));
-        session.run(Games::find, paths -> {
+        // many folders take a while on the only connection: the dialog keeps a second search away and can stop this one
+        AtomicBoolean over = new AtomicBoolean();
+        AlertDialog wait = new AlertDialog.Builder(host).setTitle(R.string.launch).setMessage(R.string.reading)
+                .setNegativeButton(R.string.cancel, null).setOnDismissListener(d -> over.set(true)).create();
+        wait.setCanceledOnTouchOutside(false);
+        wait.show();
+        host.searching = wait;
+        session.run(c -> Games.find(c, over::get), paths -> {
+            if (over.get()) return;
+            wait.dismiss();
             if (paths.isEmpty()) {
                 Ui.toast(host, host.getString(R.string.no_games));
                 return;
@@ -46,6 +55,10 @@ final class Launch {
             for (int i = 0; i < names.length; i++) names[i] = Games.title(paths.get(i));
             new AlertDialog.Builder(host).setTitle(R.string.launch).setItems(names, (d, i) -> run(host, paths.get(i)))
                     .setNegativeButton(R.string.cancel, null).show();
-        }, e -> Ui.error(host, e, session.usb));
+        }, e -> {
+            if (over.get()) return;
+            wait.dismiss();
+            Ui.error(host, e, session.usb);
+        });
     }
 }
