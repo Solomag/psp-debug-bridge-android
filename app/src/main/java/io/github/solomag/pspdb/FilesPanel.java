@@ -294,7 +294,10 @@ final class FilesPanel implements Panel {
     /** The connection went away while the user was choosing a place: the empty file made there goes too. */
     static void orphan(Context c, int code, Intent data) {
         ContentResolver r = c.getContentResolver();
-        if (code == DOWNLOAD && data.getData() != null && sizeOf(r, data.getData()) == 0) discard(r, data.getData());
+        Uri to = data.getData();
+        if (code == DOWNLOAD && to != null) new Thread(() -> {
+            if (realSize(r, to) == 0) discard(r, to);
+        }).start();
         Ui.toast(c, c.getString(R.string.connect_again));
     }
 
@@ -428,8 +431,7 @@ final class FilesPanel implements Panel {
         ContentResolver r = host.getContentResolver();
         int[] trace = {0};              // the message about what the failure did to the user's file
         session.run(c -> {
-            long told = sizeOf(r, to);          // the user may have chosen a file with something in it
-            long before = told < 0 ? lengthOf(r, to) : told;
+            long before = realSize(r, to);      // the user may have chosen a file with something in it
             Late out = new Late(r, to, () -> p.cut = before == 0 ? 0 : R.string.cut_download);
             try (out) {
                 c.get(path, out, p);
@@ -564,6 +566,12 @@ final class FilesPanel implements Panel {
             if (e instanceof PspException && ((PspException) e).code == PspClient.NO_SUCH_FILE) return s.old == null ? 0 : R.string.old_lost;
             return state.emptied ? R.string.partial_left : R.string.maybe_lost;
         }
+    }
+
+    /** A provider's word is not enough for an empty file: that one may be deleted. -1 when unknown. */
+    private static long realSize(ContentResolver r, Uri uri) {
+        long told = sizeOf(r, uri);
+        return told <= 0 ? lengthOf(r, uri) : told;
     }
 
     /** Whether the size a provider told is the file's real one: the PSP's old file is gone before a wrong one shows. */

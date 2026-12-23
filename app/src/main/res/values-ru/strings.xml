@@ -66,7 +66,7 @@
     <string name="old_lost">Прежнего файла %1$s на PSP больше нет.</string>
     <string name="old_lost_phone">Файла на телефоне, который вы выбрали для замены, больше нет.</string>
     <string name="maybe_lost">Не удалось проверить, цел ли %1$s на PSP. Проверьте его, прежде чем на него рассчитывать.</string>
-    <string name="cut_download">Скачивание оборвалось: файл %1$s на телефоне может быть неполным или пропасть.</string>
+    <string name="cut_download">Скачивание оборвалось: выбранный файл на телефоне может быть неполным или пропасть.</string>
     <string name="cut_upload">Загрузка оборвалась: файл %1$s на PSP может быть неполным или пропасть.</string>
     <string name="no_picker">На телефоне нет приложения для выбора файлов.</string>
     <string name="preparing">Готовлю…</string>

@@ -67,7 +67,7 @@
     <string name="old_lost">The old %1$s is no longer on the PSP.</string>
     <string name="old_lost_phone">The file you chose to replace on the phone is gone.</string>
     <string name="maybe_lost">It could not be checked whether %1$s on the PSP is whole. Look at it before you rely on it.</string>
-    <string name="cut_download">The download was cut off: %1$s on the phone may be incomplete or gone.</string>
+    <string name="cut_download">The download was cut off: the file you chose on the phone may be incomplete or gone.</string>
     <string name="cut_upload">The upload was cut off: %1$s on the PSP may be incomplete or gone.</string>
     <string name="no_picker">This phone has no file picker.</string>
     <string name="preparing">Preparing…</string>
