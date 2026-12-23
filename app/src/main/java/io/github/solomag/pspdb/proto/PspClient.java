@@ -338,6 +338,9 @@ public final class PspClient {
                 }
 
                 @Override public void write(byte[] b, int off, int len) throws IOException {
+                    // a log may have grown since the PSP told its size; the promised bytes are all that counts
+                    len = (int) Math.min(len, status - done[0]);
+                    if (len <= 0) return;
                     try {
                         out.write(b, off, len);
                     } catch (IOException e) {
@@ -347,7 +350,7 @@ public final class PspClient {
                     if (!progress.on(done[0], status)) throw new PspException(PspException.Kind.CANCELLED, "cancelled");
                 }
             };
-            readPayload(l, counted, status);
+            readPayload(l, counted, (long) status + MAX_REPLY);
             if (done[0] != status) throw new PspException(PspException.Kind.LINK_LOST, "short file: " + done[0] + " of " + status);
             return done[0];
         });

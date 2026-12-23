@@ -35,6 +35,7 @@ final class FakePsp implements Closeable {
     volatile int dropUploadAt = -1; // close the connection after receiving this much of a file
     volatile boolean mute;          // accept, never answer
     volatile boolean writeFails;    // the card is full
+    volatile int grown;             // a file being written: this many bytes come beyond the size told
     volatile int format;            // of the picture
     volatile int accepted;
     volatile int buttons, stick;
@@ -121,7 +122,7 @@ final class FakePsp implements Closeable {
                         break;
                     }
                     resp(out, f.length, -1);
-                    chunks(out, f, 1024);
+                    chunks(out, java.util.Arrays.copyOf(f, f.length + grown), 1024);
                     break;
                 }
                 case 7: put(in, out, path, b, c); break;

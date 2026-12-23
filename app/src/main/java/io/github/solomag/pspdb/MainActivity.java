@@ -167,6 +167,10 @@ public final class MainActivity extends Activity {
         start(new Session("USB", true, () -> new UsbStream(UsbPipe.open(m), usbSession = usbSession + 1 & 0x7FFF)), () -> { });
     }
 
+    boolean isCurrent(Session s) {
+        return s == session;
+    }
+
     boolean hasUsb() {
         return getPackageManager().hasSystemFeature(PackageManager.FEATURE_USB_HOST);
     }
@@ -198,6 +202,7 @@ public final class MainActivity extends Activity {
     void disconnect(CharSequence why) {
         if (session == null) return;
         if (connected && !leaving) panels[tab].shut();
+        if (connected) ((FilesPanel) panels[1]).ended();
         session.end();
         session = null;
         connected = leaving = false;
@@ -270,6 +275,7 @@ public final class MainActivity extends Activity {
     }
 
     private boolean wide;
+    private long backAt = -3000;
 
     /** The PSP's picture over the whole screen, sideways. */
     @SuppressWarnings("deprecation")    // the way to hide the bars before 30
@@ -301,8 +307,17 @@ public final class MainActivity extends Activity {
     @SuppressLint("GestureBackNavigation")
     @Override public void onBackPressed() {
         if (connected && !leaving && panels[tab].back()) return;
-        if (session != null) disconnect(null);
-        else super.onBackPressed();
+        if (session == null) {
+            super.onBackPressed();
+            return;
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        if (connected && now - backAt > 3000) {     // one stray swipe must not end a game
+            backAt = now;
+            Ui.toast(this, getString(R.string.back_again));
+            return;
+        }
+        disconnect(null);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {

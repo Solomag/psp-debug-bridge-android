@@ -24,6 +24,8 @@
     <string name="turned_off">The PSP was turned off.</string>
     <string name="disconnect">Disconnect</string>
 
+    <string name="back_again">Press Back again to disconnect</string>
+
     <string name="tab_screen">Screen</string>
     <string name="tab_files">Files</string>
     <string name="tab_status">Status</string>
@@ -61,6 +63,8 @@
     <string name="replace_q">Replace files on the PSP?</string>
     <string name="replace">Replace</string>
     <string name="is_folder">there is a folder named %1$s</string>
+    <string name="same_name">two of the files are named %1$s, send them one at a time</string>
+    <string name="old_lost">The old file with this name is no longer on the PSP.</string>
     <string name="no_picker">This phone has no file picker.</string>
     <string name="preparing">Preparing…</string>
     <string name="cancelling">Cancelling…</string>
@@ -113,7 +117,7 @@
     <string name="copied">Copied</string>
     <string name="failed">It did not work</string>
 
-    <string name="e_address">This is not an address of a PSP. It looks like 192.168.0.156.</string>
+    <string name="e_address">This is not an address of a PSP. It looks like 192.168.0.50.</string>
     <string name="e_network">The phone is not in a local network. Turn Wi-Fi on.</string>
     <string name="e_refused">The device answers, but the pspdb plugin does not. Check the address and that the plugin is on.</string>
     <string name="e_unreachable">The PSP does not answer. Check that it is on, its WLAN switch is on, and the address is right. If the PC reaches the PSP and the phone does not, the router keeps its Wi-Fi clients apart (“client isolation”).</string>

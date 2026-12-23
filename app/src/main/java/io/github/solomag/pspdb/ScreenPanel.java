@@ -113,6 +113,10 @@ final class ScreenPanel implements Panel, Session.Live {
         pad.letGo();
     }
 
+    @Override public void connected() {
+        pad.letGo();
+    }
+
     @Override public void frame(Frame f, float rate) {
         frame.show(f);
         fps.setText(rate > 0 ? String.format(Locale.ROOT, "%.1f fps", rate) : "");

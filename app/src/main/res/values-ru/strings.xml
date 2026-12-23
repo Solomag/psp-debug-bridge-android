@@ -23,6 +23,8 @@
     <string name="turned_off">PSP выключена.</string>
     <string name="disconnect">Отключиться</string>
 
+    <string name="back_again">Нажмите «Назад» ещё раз, чтобы отключиться</string>
+
     <string name="tab_screen">Экран</string>
     <string name="tab_files">Файлы</string>
     <string name="tab_status">Состояние</string>
@@ -60,6 +62,8 @@
     <string name="replace_q">Заменить файлы на PSP?</string>
     <string name="replace">Заменить</string>
     <string name="is_folder">на PSP есть папка с именем %1$s</string>
+    <string name="same_name">два файла называются %1$s, отправьте их по одному</string>
+    <string name="old_lost">Прежнего файла с этим именем на PSP больше нет.</string>
     <string name="no_picker">На телефоне нет приложения для выбора файлов.</string>
     <string name="preparing">Готовлю…</string>
     <string name="cancelling">Отменяю…</string>
@@ -112,7 +116,7 @@
     <string name="copied">Скопировано</string>
     <string name="failed">Не получилось</string>
 
-    <string name="e_address">Это не похоже на адрес PSP. Пример: 192.168.0.156.</string>
+    <string name="e_address">Это не похоже на адрес PSP. Пример: 192.168.0.50.</string>
     <string name="e_network">Телефон не в локальной сети. Включите Wi-Fi.</string>
     <string name="e_refused">Устройство отвечает, но плагина pspdb на нём не слышно. Проверьте адрес и включён ли плагин.</string>
     <string name="e_unreachable">PSP не отвечает. Проверьте, что она включена, переключатель WLAN на ней включён, а адрес верный. Если с ПК до PSP доступ есть, а с телефона нет, роутер не пускает устройства Wi-Fi друг к другу («изоляция клиентов»).</string>

@@ -47,7 +47,7 @@ final class ConnectPanel {
         address = new EditText(host);
         address.setId(View.generateViewId());
         label.setLabelFor(address.getId());
-        address.setHint("192.168.0.156");
+        address.setHint("192.168.0.50");
         address.setHintTextColor(host.getColor(R.color.line));
         address.setSingleLine();
         address.setTextSize(20);

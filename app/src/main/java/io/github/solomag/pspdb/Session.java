@@ -30,6 +30,9 @@ final class Session {
     }
 
     interface Live {
+        /** A new connection: what was pressed before it does not count. */
+        void connected();
+
         void frame(Frame frame, float fps);
 
         /** The picture stopped; it is tried again by itself. */
@@ -128,6 +131,14 @@ final class Session {
     private void step(int turn, boolean half, Live live) {
         if (turn != liveTurn) return;
         try {
+            if (!client.isOpen()) {
+                client.connect();
+                padHeld = false;
+                pad.reset();                // taps made while nothing answered would all arrive at once
+                post(() -> {
+                    if (turn == liveTurn) live.connected();
+                });
+            }
             if (pad.takeHome()) client.home();
             PadState.Command c = pad.next(System.nanoTime(), frameMs);
             if (c != null) {

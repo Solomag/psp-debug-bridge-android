@@ -5,6 +5,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.util.SparseArray;
 import android.view.HapticFeedbackConstants;
@@ -90,6 +91,12 @@ final class PadView extends View {
         if (over) placeOver(w, h);
         else placeUpright(w, h);
         line.setStrokeWidth(Ui.dp(this, 2.5f));
+        // a thumb sliding off the edge is not the system's back gesture (it honours 200 dp of each edge)
+        Rect left = new Rect(), right = new Rect();
+        dpad.roundOut(left);
+        left.left = 0;
+        new RectF(key(PadState.CIRCLE).box.left, key(PadState.TRIANGLE).box.top, w, key(PadState.CROSS).box.bottom).roundOut(right);
+        setSystemGestureExclusionRects(List.of(left, right));
     }
 
     private Key key(int mask) {

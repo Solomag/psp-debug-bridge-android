@@ -65,7 +65,7 @@ public class PspClientTest {
     @Test public void addresses() throws IOException {
         for (String bad : new String[]{"192.168.0", "192.168.0.300", "psp:99999", "", "a b", "1.2.3.4:"})
             fails(PspException.Kind.BAD_ADDRESS, () -> Address.parse(bad));
-        assertEquals("192.168.0.156", Address.parse(" 192.168.0.156 ").toString());
+        assertEquals("192.168.0.50", Address.parse(" 192.168.0.50 ").toString());
         assertEquals("pc.lan:7000", Address.parse("pc.lan:7000").toString());
     }
 
@@ -204,6 +204,14 @@ public class PspClientTest {
         psp.files.put("ms0:/log", "first line\nsecond\nthird\n".getBytes(StandardCharsets.UTF_8));
         assertEquals("first line\nsecond\nthird\n", c.text("ms0:/log", 100));
         assertEquals("third\n", c.text("ms0:/log", 10));
+    }
+
+    @Test public void aLogThatGrowsWhileItIsRead() throws IOException {
+        psp.files.put("ms0:/log", "first\n".getBytes(StandardCharsets.UTF_8));
+        psp.grown = 3000;
+        assertEquals("first\n", c.text("ms0:/log", 100));
+        assertEquals("77%", c.info().get("battery"));
+        assertEquals("still in step", 1, psp.accepted);
     }
 
     @Test public void heldButtonsAreLetGoOnABreak() throws Exception {

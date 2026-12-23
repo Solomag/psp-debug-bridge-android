@@ -3,7 +3,7 @@ package io.github.solomag.pspdb.proto;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** "192.168.0.156", "psp.lan" or either with ":port". */
+/** "192.168.0.50", "psp.lan" or either with ":port". */
 public final class Address {
     public static final int TCP_PORT = 5560;
     private static final Pattern FORM = Pattern.compile("([A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)(?::(\\d{1,5}))?");

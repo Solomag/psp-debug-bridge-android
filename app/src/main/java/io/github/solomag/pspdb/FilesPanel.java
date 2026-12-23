@@ -49,6 +49,7 @@ final class FilesPanel implements Panel {
     private int turn;
     private String downloading;         // the PSP file the user is choosing a place for
     private String uploadDir;
+    private Progress running;
 
     FilesPanel(MainActivity host, Session session) {
         this.host = host;
@@ -185,6 +186,11 @@ final class FilesPanel implements Panel {
         note.setText(text);
         note.setTextColor(host.getColor(error ? R.color.danger : R.color.muted));
         note.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    /** The session is over: nobody will report the end of a transfer any more. */
+    void ended() {
+        if (running != null) running.close();
     }
 
     // ---------------------------------------------------------------- one entry
@@ -324,6 +330,7 @@ final class FilesPanel implements Panel {
                 session.breakLink();
             });
             host.keepScreenOn(true);
+            running = this;
         }
 
         void file(String what) {
@@ -347,6 +354,7 @@ final class FilesPanel implements Panel {
         }
 
         void close() {
+            running = null;
             dialog.dismiss();
             host.keepScreenOn(false);
         }
@@ -385,6 +393,7 @@ final class FilesPanel implements Panel {
         final Uri uri;
         final String name;
         final long size;
+        boolean replaces;       // a file of this name is on the PSP
 
         Source(Uri uri, String name, long size) {
             this.uri = uri;
@@ -403,10 +412,13 @@ final class FilesPanel implements Panel {
             List<Source> out = new ArrayList<>();
             for (Uri u : uris) {
                 Source s = source(r, u);
+                for (Source o : out)
+                    if (o.name.equalsIgnoreCase(s.name)) throw new PspException(PspException.Kind.LOCAL_IO, host.getString(R.string.same_name, s.name));
                 out.add(s);
                 for (DirEntry e : there) {
                     if (!e.name.equalsIgnoreCase(s.name)) continue;
                     if (e.dir) throw new PspException(PspException.Kind.LOCAL_IO, host.getString(R.string.is_folder, s.name));
+                    s.replaces = true;
                     replaced.append(replaced.length() == 0 ? "" : "\n").append(e.name);
                 }
             }
@@ -431,11 +443,13 @@ final class FilesPanel implements Panel {
     }
 
     private void upload(String to, List<Source> files) {
+        if (!host.isCurrent(session)) return;       // the question outlived the connection
         Progress p = new Progress(R.string.upload);
         ContentResolver r = host.getContentResolver();
         File cache = new File(host.getCacheDir(), "upload");
         String[] left = {null};         // an incomplete file that could not be removed
         String[] current = {""};
+        boolean[] oldLost = {false};
         session.run(c -> {
             for (Source s : files) {
                 current[0] = s.name;
@@ -446,6 +460,7 @@ final class FilesPanel implements Panel {
                     send(c, r, s, path, cache, p, begun);
                 } catch (IOException | RuntimeException e) {
                     if (begun[0]) {
+                        oldLost[0] = s.replaces;
                         try {
                             c.delete(path);
                         } catch (IOException x) {
@@ -465,6 +480,7 @@ final class FilesPanel implements Panel {
         }, e -> {
             p.close();
             String text = current[0] + "\n\n" + Ui.explain(host, real(p, e), session.usb);
+            if (oldLost[0]) text += "\n\n" + host.getString(R.string.old_lost);
             if (left[0] != null) text += "\n\n" + host.getString(R.string.partial_left, left[0]);
             new AlertDialog.Builder(host).setTitle(R.string.failed).setMessage(text).setPositiveButton(R.string.ok, null).show();
             load(dir);
