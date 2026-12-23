@@ -38,14 +38,30 @@ final class Launch {
     /** Everything that can be started, to choose from. */
     static void choose(MainActivity host, Session session) {
         // many folders take a while on the only connection: the dialog keeps a second search away and can stop this one
-        AtomicBoolean over = new AtomicBoolean();
+        AtomicBoolean over = new AtomicBoolean(), running = new AtomicBoolean();
+        Runnable cancel = () -> {
+            over.set(true);
+            if (running.get()) session.breakLink();     // the PSP may have stopped answering; before its turn the link is another command's
+        };
         AlertDialog wait = new AlertDialog.Builder(host).setTitle(R.string.launch).setMessage(R.string.reading)
-                .setNegativeButton(R.string.cancel, null).setOnDismissListener(d -> over.set(true)).create();
+                .setNegativeButton(R.string.cancel, (d, w) -> cancel.run()).setOnCancelListener(d -> cancel.run())
+                .setOnDismissListener(d -> {
+                    over.set(true);
+                    host.keepScreenOn(false);
+                }).create();
         wait.setCanceledOnTouchOutside(false);
         wait.show();
+        host.keepScreenOn(true);                        // the screen going off would end the search
         host.searching = wait;
-        session.run(c -> Games.find(c, over::get), paths -> {
-            if (over.get()) return;
+        session.run(c -> {
+            running.set(true);
+            try {
+                return Games.find(c, over::get);
+            } finally {
+                running.set(false);
+            }
+        }, paths -> {
+            if (!wait.isShowing()) return;
             wait.dismiss();
             if (paths.isEmpty()) {
                 Ui.toast(host, host.getString(R.string.no_games));
@@ -56,7 +72,7 @@ final class Launch {
             new AlertDialog.Builder(host).setTitle(R.string.launch).setItems(names, (d, i) -> run(host, paths.get(i)))
                     .setNegativeButton(R.string.cancel, null).show();
         }, e -> {
-            if (over.get()) return;
+            if (!wait.isShowing()) return;
             wait.dismiss();
             Ui.error(host, e, session.usb);
         });
