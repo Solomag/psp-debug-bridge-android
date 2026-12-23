@@ -42,8 +42,12 @@ final class FakePsp implements Closeable {
     volatile long holdUntil;
 
     FakePsp() throws IOException {
+        this(0);
+    }
+
+    FakePsp(int port) throws IOException {
         server = new ServerSocket();
-        server.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 2);
+        server.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 2);
         Thread t = new Thread(this::serve, "fake-psp");
         t.setDaemon(true);
         t.start();

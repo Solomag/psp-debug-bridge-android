@@ -1,0 +1,52 @@
+# pspdb for Android
+
+[Русский](README.ru.md)
+
+Control a PSP from an Android phone. The app talks to the [PSP Debug Bridge](https://github.com/Solomag/psp-debug-bridge) plugin (pspdb), the same one the PC tool uses. Nothing else has to be installed on the PSP.
+
+- **Screen**: the PSP's picture live, with on-screen buttons and a stick; full screen sideways. When the connection breaks, the PSP lets the buttons go.
+- **Files**: look through the Memory Stick, download, upload, make folders, delete (always asks first).
+- **Status**: battery, free space, what runs now, versions; screenshot, the plugin's log, the last crash; start a game, restart, turn off.
+
+## What you need
+
+- Android 10 or newer.
+- A PSP with the pspdb plugin **2.4 or newer**.
+- For Wi-Fi: the phone and the PSP in the same network. For USB: a phone with USB host (OTG) and an OTG adapter.
+
+The app asks for two permissions, both about the network. It connects only to the PSP.
+
+## Connecting
+
+**Wi-Fi.** Type the PSP's address or press “Find in my network”. The address is in the first line of `pspdb ping` on a PC, or in the router's list of devices.
+
+**USB.** Plug the PSP into the phone through an OTG adapter and press “Connect over USB cable”. **This has not been tried with a real PSP yet**, only with a simulated device.
+
+If it does not connect:
+
+| What the app says | What it usually is |
+|---|---|
+| The PSP does not answer | The PSP is off or asleep, its WLAN switch is off, or the address is wrong. If a PC reaches the PSP and the phone does not, the router keeps its Wi-Fi clients apart. Look for “client isolation” or “AP isolation” in its settings; guest networks usually have it on. |
+| Accepted the connection and is silent | The plugin serves one client at a time. Close `pspdb view` on the PC or the app on another phone. |
+| The plugin does not answer | Another device has this address, or the plugin is not running. |
+
+## Good to know
+
+- Over Wi-Fi expect about 8–11 pictures a second. “Sharper” sends the full 480×272 picture and is slower.
+- Starting a game or restarting closes what runs on the PSP. The app asks first. The PSP answers again in up to a minute. Some games leave no memory for Wi-Fi, and then it does not answer until you leave the game.
+- “Start” works for ISO/CSO files and homebrew, not for PS1 and PlayStation Store games. That is the plugin's limit.
+- In the background the app gives the connection up, because the PSP serves one client. A running transfer goes on, but Android may stop it if you stay away for long: keep the app open during large files.
+- A file that is replaced on the PSP is overwritten at once. If the transfer breaks, the old one is gone; the app says so.
+
+## Building
+
+JDK 17 and the Android SDK (platform 35). No libraries besides Android itself.
+
+```
+./gradlew testDebugUnitTest     # the protocol against a fake PSP
+./gradlew assembleRelease       # app/build/outputs/apk/release
+```
+
+The release build is signed when there is a `keystore.properties` (`storeFile`, `storePassword`, `keyAlias`) next to `settings.gradle`; otherwise it comes out unsigned.
+
+`proto/` is the protocol in plain Java, without Android; the rest is the app. To try the screens without a PSP, run `FakePspMain` from the tests and `adb reverse tcp:5560 tcp:5560`, then connect to `127.0.0.1`.
