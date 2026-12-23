@@ -1,0 +1,474 @@
+package io.github.solomag.pspdb.proto;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * The plugin's commands. One thread; only {@link #abort} may come from another.
+ * After a failure that leaves the stream out of step the link is closed, and the next command opens a new one.
+ */
+public final class PspClient {
+    static final int REQ_MAGIC = 0x31435250;
+    static final int RESP_MAGIC = 0x31525250;
+    static final int CHUNKED = -1;
+    static final int CMD_PING = 1, CMD_SHOT = 2, CMD_HOME = 4, CMD_GETFILE = 6, CMD_PUTFILE = 7, CMD_DELETE = 8,
+            CMD_LIST = 9, CMD_MKDIR = 10, CMD_INFO = 11, CMD_REBOOT = 12, CMD_RUN = 13, CMD_PAD = 17;
+    static final int ERR_BUSY = -20, ERR_STORAGE = -21, ERR_PROTECTED = -22, PUT_ACK = -31;
+    public static final int NO_SUCH_FILE = 0x80010002;
+    /** CMD_PATH_MAX of the plugin less the final zero; a longer path makes it drop the client. */
+    static final int PATH_MAX = 199;
+
+    public static final int REBOOT_XMB = 0, REBOOT_COLD = 1, REBOOT_OFF = 2;
+
+    /** An upload goes in windows the PSP acknowledges, with this much on the way at most. */
+    static final int PUT_WINDOW = 4096, PUT_INFLIGHT = 12288;
+
+    private static final int QUICK_MS = 12_000;     // commands answered at once
+    private static final int SLOW_MS = 40_000;      // the Memory Stick may be slow, a file large
+    private static final int MAX_REPLY = 8 << 20;   // listings, pictures, texts; never more
+    private static final Pattern VERSION = Pattern.compile("PSP Debug Bridge (\\d+)\\.(\\d+)\\S*");
+
+    public interface Connector {
+        Link open() throws IOException;
+    }
+
+    public interface Progress {
+        /** Return false to cancel. */
+        boolean on(long done, long total);
+    }
+
+    private final Connector connector;
+    private final byte[] head = new byte[12];
+    private final byte[] chunk = new byte[16384];
+    private volatile Link link;
+    private volatile boolean aborted;
+    private long lastIo;
+    private String greeting = "";
+    /** How long a fresh connection waits for its first answer. */
+    int helloMs = 8000;
+
+    public PspClient(Connector connector) {
+        this.connector = connector;
+    }
+
+    // ---------------------------------------------------------------- connection
+
+    /** Opens the link and makes sure a plugin new enough is there. */
+    public void connect() throws IOException {
+        close();
+        checkAborted();
+        Link l = connector.open();
+        link = l;
+        try {
+            checkAborted();
+            String text;
+            try {
+                text = utf8(call(CMD_PING, 0, 0, 0, null, helloMs));
+            } catch (PspException e) {
+                if (e.kind == PspException.Kind.TIMEOUT)
+                    throw new PspException(PspException.Kind.NO_ANSWER, "no reply to ping", e);
+                throw e;
+            }
+            checkGreeting(text);
+            greeting = text;
+        } catch (IOException e) {
+            close();
+            throw e;
+        }
+    }
+
+    static void checkGreeting(String text) throws PspException {
+        Matcher m = VERSION.matcher(text);
+        if (!m.find()) {
+            // before 2.0 the plugin was called RemoteControl
+            throw new PspException(text.contains("RemoteControl") ? PspException.Kind.OLD_PLUGIN : PspException.Kind.NOT_PSPDB, text);
+        }
+        int major = Integer.parseInt(m.group(1)), minor = Integer.parseInt(m.group(2));
+        // 2.4: uploads with acknowledgements
+        if (major < 2 || major == 2 && minor < 4) throw new PspException(PspException.Kind.OLD_PLUGIN, m.group(1) + "." + m.group(2));
+    }
+
+    /** The ping line of the last connect. */
+    public String greeting() {
+        return greeting;
+    }
+
+    public void close() {
+        Link l = link;
+        link = null;
+        if (l != null) l.close();
+    }
+
+    /** Any thread: whatever runs now fails soon, and nothing connects again. */
+    public void abort() {
+        aborted = true;
+        Link l = link;
+        if (l != null) l.abort();
+    }
+
+    private void checkAborted() throws PspException {
+        if (aborted) throw new PspException(PspException.Kind.CANCELLED, "aborted");
+    }
+
+    private Link ready() throws IOException {
+        checkAborted();
+        Link l = link;
+        if (l != null && l.idleLimitMs() > 0 && System.nanoTime() - lastIo > l.idleLimitMs() * 1_000_000L) l = null;
+        if (l == null) {
+            connect();
+            l = link;
+        }
+        return l;
+    }
+
+    // ---------------------------------------------------------------- requests
+
+    private interface Job<T> {
+        T run() throws IOException;
+    }
+
+    /** Runs a job; on anything but a refusal the stream may be out of step and is closed. */
+    private <T> T guarded(Job<T> job) throws IOException {
+        try {
+            T r = job.run();
+            lastIo = System.nanoTime();
+            return r;
+        } catch (IOException e) {
+            if (e instanceof PspException && ((PspException) e).isRefusal()) {
+                lastIo = System.nanoTime();
+                throw e;
+            }
+            close();
+            if (aborted) throw new PspException(PspException.Kind.CANCELLED, "aborted", e);
+            throw e;
+        }
+    }
+
+    /** For commands safe to repeat: one more try when the connection turns out dead (the PSP slept, Wi-Fi blinked). */
+    private <T> T again(Job<T> job) throws IOException {
+        try {
+            return job.run();
+        } catch (PspException e) {
+            if (e.kind != PspException.Kind.LINK_LOST) throw e;
+            return job.run();
+        }
+    }
+
+    private void sendRequest(Link l, int cmd, int a, int b, int c, byte[] extra) throws IOException {
+        ByteBuffer q = ByteBuffer.allocate(20 + (extra == null ? 0 : extra.length)).order(ByteOrder.LITTLE_ENDIAN);
+        q.putInt(REQ_MAGIC).putInt(cmd).putInt(a).putInt(b).putInt(c);
+        if (extra != null) q.put(extra);
+        l.send(q.array(), 0, q.capacity());
+    }
+
+    private int replyLen;
+
+    /** Reads rc_resp: returns the status, the length goes to replyLen. */
+    private int readHead(Link l) throws IOException {
+        l.readFully(head, 0, 12);
+        if (int32(head, 0) != RESP_MAGIC) throw new PspException(PspException.Kind.NOT_PSPDB, "bad reply");
+        replyLen = int32(head, 8);
+        int status = int32(head, 4);
+        if (status == UsbStream.RESET_ACK) throw new PspException(PspException.Kind.LINK_LOST, "out of step");
+        return status;
+    }
+
+    private static void check(int status) throws PspException {
+        if (status >= 0) return;
+        PspException.Kind k = status == ERR_BUSY ? PspException.Kind.BUSY
+                : status == ERR_STORAGE ? PspException.Kind.STORAGE
+                : status == ERR_PROTECTED ? PspException.Kind.PROTECTED : PspException.Kind.REMOTE;
+        throw new PspException(k, String.format(Locale.ROOT, "0x%08X", status), status, null);
+    }
+
+    /** The payload of a reply whose head was just read. */
+    private void readPayload(Link l, OutputStream to, long limit) throws IOException {
+        if (replyLen != CHUNKED) {
+            copy(l, to, replyLen, limit);
+            return;
+        }
+        for (long total = 0; ; ) {
+            l.readFully(head, 0, 4);
+            int n = int32(head, 0);
+            if (n == 0) return;
+            copy(l, to, n, limit - total);
+            total += n;
+        }
+    }
+
+    private void copy(Link l, OutputStream to, int n, long limit) throws IOException {
+        if (n < 0 || n > limit) throw new PspException(PspException.Kind.LINK_LOST, "reply too long");
+        while (n > 0) {
+            int k = Math.min(n, chunk.length);
+            l.readFully(chunk, 0, k);
+            to.write(chunk, 0, k);
+            n -= k;
+        }
+    }
+
+    private byte[] call(int cmd, int a, int b, int c, byte[] extra, int timeoutMs) throws IOException {
+        return guarded(() -> {
+            Link l = cmd == CMD_PING && link != null ? link : ready();
+            l.setReadTimeout(timeoutMs);
+            sendRequest(l, cmd, a, b, c, extra);
+            int status = readHead(l);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            readPayload(l, out, MAX_REPLY);
+            check(status);
+            return out.toByteArray();
+        });
+    }
+
+    // ---------------------------------------------------------------- commands
+
+    public Frame shot(boolean half) throws IOException {
+        byte[] d = again(() -> call(CMD_SHOT, half ? 1 : 0, 0, 0, null, QUICK_MS));
+        return Frame.decode(d, d.length);
+    }
+
+    /** Like {@link #shot} without a second try: a live picture must notice a break at once. */
+    public Frame liveShot(boolean half) throws IOException {
+        byte[] d = call(CMD_SHOT, half ? 1 : 0, 0, 0, null, QUICK_MS);
+        return Frame.decode(d, d.length);
+    }
+
+    /** Holds the buttons until holdMs from now; never repeated by itself. */
+    public void pad(int buttons, int holdMs, int stick) throws IOException {
+        call(CMD_PAD, buttons, holdMs, stick, null, QUICK_MS);
+    }
+
+    /** The HOME menu; false where there is none. */
+    public boolean home() throws IOException {
+        try {
+            call(CMD_HOME, 0, 0, 0, null, QUICK_MS);
+            return true;
+        } catch (PspException e) {
+            if (e.kind == PspException.Kind.REMOTE) return false;
+            throw e;
+        }
+    }
+
+    public Map<String, String> info() throws IOException {
+        return PspText.keyValues(utf8(again(() -> call(CMD_INFO, 0, 0, 0, null, QUICK_MS))));
+    }
+
+    public List<DirEntry> list(String path) throws IOException {
+        byte[] p = path(path);
+        byte[] d = again(() -> call(CMD_LIST, p.length, 0, 0, p, SLOW_MS));
+        List<DirEntry> out = new ArrayList<>();
+        for (int i = 0; i < d.length; ) {
+            int e = i;
+            while (e < d.length && d[e] != '\n') e++;
+            DirEntry entry = entry(d, i, e);
+            if (entry != null) out.add(entry);
+            i = e + 1;
+        }
+        return out;
+    }
+
+    private static DirEntry entry(byte[] d, int from, int to) {
+        int sp = from + 2;
+        while (sp < to && d[sp] != ' ') sp++;
+        if (sp + 1 >= to || d[from + 1] != ' ') return null;
+        long size;
+        try {
+            size = Long.parseLong(new String(d, from + 2, sp - from - 2, StandardCharsets.US_ASCII));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        String name;
+        boolean bad = false;
+        try {
+            name = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(d, sp + 1, to - sp - 1)).toString();
+        } catch (CharacterCodingException e) {
+            name = new String(d, sp + 1, to - sp - 1, StandardCharsets.UTF_8);
+            bad = true;
+        }
+        return new DirEntry(d[from] == 'D', size, name, bad);
+    }
+
+    /** Downloads into out; returns the size. A failure of out itself is LOCAL_IO. */
+    public long get(String path, OutputStream out, Progress progress) throws IOException {
+        byte[] p = path(path);
+        long[] done = {0};
+        try {
+            return getOnce(p, out, progress, done);
+        } catch (PspException e) {
+            // like again(), but only while nothing has been written: a repeat would append
+            if (e.kind != PspException.Kind.LINK_LOST || done[0] > 0) throw e;
+            return getOnce(p, out, progress, done);
+        }
+    }
+
+    private long getOnce(byte[] p, OutputStream out, Progress progress, long[] done) throws IOException {
+        return guarded(() -> {
+            Link l = ready();
+            l.setReadTimeout(SLOW_MS);
+            sendRequest(l, CMD_GETFILE, p.length, 0, 0, p);
+            int status = readHead(l);
+            if (status < 0) {
+                readPayload(l, OutputStream.nullOutputStream(), MAX_REPLY);
+                check(status);
+            }
+            OutputStream counted = new OutputStream() {
+                @Override public void write(int b) throws IOException {
+                    write(new byte[]{(byte) b}, 0, 1);
+                }
+
+                @Override public void write(byte[] b, int off, int len) throws IOException {
+                    try {
+                        out.write(b, off, len);
+                    } catch (IOException e) {
+                        throw new PspException(PspException.Kind.LOCAL_IO, String.valueOf(e.getMessage()), e);
+                    }
+                    done[0] += len;
+                    if (!progress.on(done[0], status)) throw new PspException(PspException.Kind.CANCELLED, "cancelled");
+                }
+            };
+            readPayload(l, counted, status);
+            if (done[0] != status) throw new PspException(PspException.Kind.LINK_LOST, "short file: " + done[0] + " of " + status);
+            return done[0];
+        });
+    }
+
+    /** A small text file; null when it is not there. Longer than max: only its end. */
+    public String text(String path, int max) throws IOException {
+        TailBuffer tail = new TailBuffer(max);
+        try {
+            get(path, tail, (d, t) -> true);
+        } catch (PspException e) {
+            if (e.kind == PspException.Kind.REMOTE && e.code == NO_SUCH_FILE) return null;
+            throw e;
+        }
+        return tail.text();
+    }
+
+    /**
+     * Uploads exactly size bytes of in, replacing the file. {@code started[0]} becomes true once the PSP has
+     * opened (and so emptied) the target: a failure after that leaves an incomplete file there.
+     */
+    public void put(String path, InputStream in, long size, Progress progress, boolean[] started) throws IOException {
+        byte[] p = path(path);
+        if (size < 0 || size > Integer.MAX_VALUE) throw new PspException(PspException.Kind.LOCAL_IO, "size " + size);
+        guarded(() -> {
+            Link l = ready();
+            l.setReadTimeout(SLOW_MS);
+            sendRequest(l, CMD_PUTFILE, p.length, (int) size, PUT_WINDOW, p);
+            int status = readHead(l);
+            if (status != PUT_ACK) {
+                check(status);      // refused: no data goes
+                throw new PspException(PspException.Kind.LINK_LOST, "unexpected answer to put");
+            }
+            started[0] = true;
+            byte[] buf = new byte[PUT_WINDOW];
+            long sent = 0, acked = 0;
+            while (acked < size) {
+                while (sent < size && sent - acked < PUT_INFLIGHT) {
+                    int n = (int) Math.min(PUT_WINDOW, size - sent);
+                    readLocal(in, buf, n);
+                    l.send(buf, 0, n);
+                    sent += n;
+                }
+                if (readHead(l) != PUT_ACK || replyLen <= acked || replyLen > sent)
+                    throw new PspException(PspException.Kind.LINK_LOST, "upload out of step");
+                acked = replyLen;
+                if (!progress.on(acked, size)) throw new PspException(PspException.Kind.CANCELLED, "cancelled");
+            }
+            status = readHead(l);
+            check(status);
+            if (status != size) throw new PspException(PspException.Kind.REMOTE, "written " + status + " of " + size, status, null);
+            return null;
+        });
+    }
+
+    private static void readLocal(InputStream in, byte[] buf, int n) throws PspException {
+        try {
+            for (int got = 0; got < n; ) {
+                int k = in.read(buf, got, n - got);
+                if (k < 0) throw new IOException("the file ended early");
+                got += k;
+            }
+        } catch (IOException e) {
+            throw new PspException(PspException.Kind.LOCAL_IO, String.valueOf(e.getMessage()), e);
+        }
+    }
+
+    /** A file or an empty folder. */
+    public void delete(String path) throws IOException {
+        byte[] p = path(path);
+        call(CMD_DELETE, p.length, 0, 0, p, SLOW_MS);
+    }
+
+    public void mkdir(String path) throws IOException {
+        byte[] p = path(path);
+        call(CMD_MKDIR, p.length, 0, 0, p, SLOW_MS);
+    }
+
+    /** Starts an ISO/CSO or a homebrew EBOOT.PBP; the PSP goes away for up to a minute then. */
+    public void run(String path) throws IOException {
+        byte[] p = path(path);
+        call(CMD_RUN, p.length, PspText.isIso(path) ? 1 : 0, 0, p, SLOW_MS);
+        close();
+    }
+
+    public void reboot(int mode) throws IOException {
+        call(CMD_REBOOT, mode, 0, 0, null, QUICK_MS);
+        close();
+    }
+
+    // ---------------------------------------------------------------- bytes
+
+    private static byte[] path(String path) throws PspException {
+        byte[] p = path.getBytes(StandardCharsets.UTF_8);
+        if (p.length == 0 || p.length > PATH_MAX) throw new PspException(PspException.Kind.PATH_TOO_LONG, path);
+        return p;
+    }
+
+    private static int int32(byte[] d, int i) {
+        return (d[i] & 0xFF) | (d[i + 1] & 0xFF) << 8 | (d[i + 2] & 0xFF) << 16 | d[i + 3] << 24;
+    }
+
+    private static String utf8(byte[] d) {
+        return new String(d, StandardCharsets.UTF_8);
+    }
+
+    /** Keeps the last max bytes written to it. */
+    static final class TailBuffer extends OutputStream {
+        private final byte[] ring;
+        private long total;
+
+        TailBuffer(int max) {
+            ring = new byte[max];
+        }
+
+        @Override public void write(int b) {
+            ring[(int) (total++ % ring.length)] = (byte) b;
+        }
+
+        @Override public void write(byte[] b, int off, int len) {
+            for (int i = 0; i < len; i++) write(b[off + i]);
+        }
+
+        String text() {
+            int n = (int) Math.min(total, ring.length);
+            byte[] out = new byte[n];
+            for (int i = 0; i < n; i++) out[i] = ring[(int) ((total - n + i) % ring.length)];
+            String s = utf8(out);
+            if (total <= ring.length) return s;
+            int nl = s.indexOf('\n');       // the first line is cut somewhere
+            return nl < 0 ? s : s.substring(nl + 1);
+        }
+    }
+}

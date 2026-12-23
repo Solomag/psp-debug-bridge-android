@@ -1,0 +1,238 @@
+package io.github.solomag.pspdb.proto;
+
+import java.io.ByteArrayOutputStream;
+import java.io.Closeable;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.zip.Deflater;
+
+/**
+ * The plugin's side as plugin/common/cmds.c does it: one client at a time, commands in order,
+ * a path over 199 bytes drops the client. Files live in memory.
+ */
+final class FakePsp implements Closeable {
+    static final String GREETING = "PSP Debug Bridge 2.9.0 link=wifi mode=xmb game=- ip=127.0.0.1 net=own hooks=6 vsh=1 part=2 free=1000KB usb=off";
+
+    final Map<String, byte[]> files = Collections.synchronizedMap(new TreeMap<>());
+    final List<String> log = Collections.synchronizedList(new ArrayList<>());
+    final ServerSocket server;
+    volatile String greeting = GREETING;
+    volatile int refuse;            // answer everything but PING and PAD with this error
+    volatile int dropAfter = -1;    // close the connection after sending this many more bytes
+    volatile int dropUploadAt = -1; // close the connection after receiving this much of a file
+    volatile boolean mute;          // accept, never answer
+    volatile boolean writeFails;    // the card is full
+    volatile int format;            // of the picture
+    volatile int accepted;
+    volatile int buttons, stick;
+    volatile long holdUntil;
+
+    FakePsp() throws IOException {
+        server = new ServerSocket();
+        server.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 2);
+        Thread t = new Thread(this::serve, "fake-psp");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    Address address() {
+        return new Address("127.0.0.1", server.getLocalPort());
+    }
+
+    PspClient client() {
+        return new PspClient(() -> TcpLink.connect(Net.DEFAULT, address(), 2000));
+    }
+
+    int heldNow() {
+        return System.nanoTime() < holdUntil ? buttons : 0;
+    }
+
+    private void serve() {
+        while (!server.isClosed()) {
+            try (Socket s = server.accept()) {
+                s.setSoTimeout(30000);
+                accepted++;
+                session(s.getInputStream(), s.getOutputStream());
+            } catch (IOException e) {
+                // the client left, or a planned break
+            }
+            buttons = stick = 0;    // serve_client: rcInput(0, 0, 0)
+            holdUntil = 0;
+        }
+    }
+
+    void session(InputStream in, OutputStream rawOut) throws IOException {
+        OutputStream out = new OutputStream() {
+            @Override public void write(int b) throws IOException {
+                write(new byte[]{(byte) b}, 0, 1);
+            }
+
+            @Override public void write(byte[] b, int off, int len) throws IOException {
+                if (dropAfter >= 0) {
+                    int n = Math.min(len, dropAfter);
+                    rawOut.write(b, off, n);
+                    dropAfter -= n;
+                    if (n < len) {
+                        dropAfter = -1;
+                        throw new IOException("planned break");
+                    }
+                    return;
+                }
+                rawOut.write(b, off, len);
+            }
+        };
+        while (true) {
+            ByteBuffer q = ByteBuffer.wrap(take(in, 20)).order(ByteOrder.LITTLE_ENDIAN);
+            if (q.getInt() != PspClient.REQ_MAGIC) return;
+            int cmd = q.getInt(), a = q.getInt(), b = q.getInt(), c = q.getInt();
+            if (mute) {
+                while (in.read() >= 0) { }      // until the client gives up
+                return;
+            }
+            boolean hasPath = cmd == 6 || cmd == 7 || cmd == 8 || cmd == 9 || cmd == 10 || cmd == 13;
+            if (hasPath && (a <= 0 || a >= 200)) return;
+            String path = hasPath ? new String(take(in, a), StandardCharsets.UTF_8) : "";
+            if (refuse != 0 && cmd != 1 && cmd != 17) {
+                resp(out, refuse, 0);
+                continue;
+            }
+            log.add(cmd + " " + path + (cmd == 17 || cmd == 12 || cmd == 2 ? Integer.toHexString(a) : ""));
+            switch (cmd) {
+                case 1: text(out, greeting); break;
+                case 2: shot(out, a == 1); break;
+                case 4: resp(out, -1, 0); break;
+                case 6: {
+                    byte[] f = files.get(path);
+                    if (f == null) {
+                        resp(out, PspClient.NO_SUCH_FILE, 0);
+                        break;
+                    }
+                    resp(out, f.length, -1);
+                    chunks(out, f, 1024);
+                    break;
+                }
+                case 7: put(in, out, path, b, c); break;
+                case 8: {
+                    boolean had = files.remove(path) != null;
+                    resp(out, had ? 0 : PspClient.NO_SUCH_FILE, 0);
+                    break;
+                }
+                case 9: list(out, path); break;
+                case 10: files.put(path + "/", new byte[0]); resp(out, 0, 0); break;
+                case 11: text(out, "version=2.9.0\nmode=xmb\nbattery=77%\nms_free_mb=1024\nms_total_mb=30000\n"); break;
+                case 12: resp(out, 0, 0); break;
+                case 13: resp(out, files.containsKey(path) ? 0 : PspClient.NO_SUCH_FILE, 0); break;
+                case 17:
+                    buttons = a;
+                    stick = c;
+                    holdUntil = System.nanoTime() + b * 1_000_000L;
+                    resp(out, 0, 0);
+                    break;
+                default: resp(out, -1, 0);
+            }
+        }
+    }
+
+    private void put(InputStream in, OutputStream out, String path, int size, int window) throws IOException {
+        files.put(path, new byte[0]);           // O_TRUNC
+        if (window != 0) resp(out, PspClient.PUT_ACK, 0);
+        ByteArrayOutputStream got = new ByteArrayOutputStream();
+        while (got.size() < size) {
+            int n = Math.min(size - got.size(), window == 0 ? 1024 : window - got.size() % window);
+            if (dropUploadAt >= 0 && got.size() + n > dropUploadAt) {
+                dropUploadAt = -1;
+                files.put(path, got.toByteArray());
+                throw new IOException("planned break");
+            }
+            got.write(take(in, n));
+            if (window != 0 && (got.size() % window == 0 || got.size() == size)) resp(out, PspClient.PUT_ACK, got.size());
+        }
+        if (writeFails) {
+            resp(out, -4, 0);
+            return;
+        }
+        files.put(path, got.toByteArray());
+        resp(out, size, 0);
+    }
+
+    private void list(OutputStream out, String path) throws IOException {
+        String dir = path.endsWith("/") ? path : path + "/";
+        resp(out, 0, -1);
+        synchronized (files) {
+            for (Map.Entry<String, byte[]> f : files.entrySet()) {
+                if (!f.getKey().startsWith(dir) || f.getKey().equals(dir)) continue;
+                String rest = f.getKey().substring(dir.length());
+                boolean sub = rest.endsWith("/");
+                if (rest.indexOf('/') >= 0 && rest.indexOf('/') != rest.length() - 1) continue;
+                byte[] line = ((sub ? "D 0 " : "F " + f.getValue().length + " ")
+                        + (sub ? rest.substring(0, rest.length() - 1) : rest) + "\n").getBytes(StandardCharsets.UTF_8);
+                chunk(out, line, 0, line.length);
+            }
+        }
+        chunk(out, new byte[0], 0, 0);
+    }
+
+    private void shot(OutputStream out, boolean half) throws IOException {
+        int w = half ? 240 : 480, h = half ? 136 : 272;
+        ByteBuffer px = ByteBuffer.allocate(w * h * 2).order(ByteOrder.LITTLE_ENDIAN);
+        for (int i = 0; i < w * h; i++) px.putShort((short) (i == 0 ? 0x001F : i == 1 ? 0xFFFF : 0));
+        Deflater z = new Deflater(1);
+        z.setInput(px.array());
+        z.finish();
+        byte[] packed = new byte[w * h * 2 + 100];
+        int n = z.deflate(packed);
+        resp(out, 0, -1);
+        byte[] hdr = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
+                .putShort((short) w).putShort((short) h).putShort((short) format).putShort((short) 3).array();
+        chunk(out, hdr, 0, 8);
+        for (int i = 0; i < n; i += 2048) chunk(out, packed, i, Math.min(2048, n - i));
+        chunk(out, new byte[0], 0, 0);
+    }
+
+    private static void text(OutputStream out, String t) throws IOException {
+        byte[] b = t.getBytes(StandardCharsets.UTF_8);
+        resp(out, 0, b.length);
+        out.write(b);
+    }
+
+    private static void chunks(OutputStream out, byte[] d, int size) throws IOException {
+        for (int i = 0; i < d.length; i += size) chunk(out, d, i, Math.min(size, d.length - i));
+        chunk(out, new byte[0], 0, 0);
+    }
+
+    private static void chunk(OutputStream out, byte[] d, int off, int n) throws IOException {
+        out.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(n).array());
+        if (n > 0) out.write(d, off, n);
+    }
+
+    private static void resp(OutputStream out, int status, int len) throws IOException {
+        out.write(ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN).putInt(PspClient.RESP_MAGIC).putInt(status).putInt(len).array());
+    }
+
+    private static byte[] take(InputStream in, int n) throws IOException {
+        byte[] b = new byte[n];
+        for (int got = 0; got < n; ) {
+            int k = in.read(b, got, n - got);
+            if (k < 0) throw new IOException("client left");
+            got += k;
+        }
+        return b;
+    }
+
+    @Override public void close() throws IOException {
+        server.close();
+    }
+}
