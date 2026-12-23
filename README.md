@@ -26,13 +26,15 @@ If it does not connect:
 
 | What the app says | What it usually is |
 |---|---|
-| The PSP does not answer | The PSP is off or asleep, its WLAN switch is off, or the address is wrong. If a PC reaches the PSP and the phone does not, the router keeps its Wi-Fi clients apart. Look for “client isolation” or “AP isolation” in its settings; guest networks usually have it on. |
+| The PSP does not answer | The PSP is off or asleep, its WLAN switch is off, or the address is wrong. If a PC reaches the PSP and the phone does not, the router keeps its Wi-Fi clients apart. Look for “client isolation” or “AP isolation” in its settings; guest networks usually have it on. Some routers lose the link only for a while: try again in a few minutes. |
 | Accepted the connection and is silent | The plugin serves one client at a time. Close `pspdb view` on the PC or the app on another phone. |
 | The plugin does not answer | Another device has this address, or the plugin is not running. |
 
 ## Good to know
 
-- Over Wi-Fi expect about 8–11 pictures a second. “Sharper” sends the full 480×272 picture and is slower.
+- Over Wi-Fi expect about 8–11 pictures a second. “Sharper” sends the full 480×272 picture at about 3 a second, in a game sometimes fewer.
+- Files go at about 100 KB/s.
+- During a game the “Memory Stick” line may show 2 GB at most: the firmware tells games no more than that.
 - Starting a game or restarting closes what runs on the PSP. The app asks first. The PSP answers again in up to a minute. Some games leave no memory for Wi-Fi, and then it does not answer until you leave the game.
 - “Start” works for ISO/CSO files and homebrew, not for PS1 and PlayStation Store games. That is the plugin's limit.
 - In the background the app gives the connection up, because the PSP serves one client. A running transfer goes on, but Android may stop it if you stay away for long: keep the app open during large files.
