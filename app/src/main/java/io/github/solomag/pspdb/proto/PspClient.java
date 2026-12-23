@@ -341,6 +341,7 @@ public final class PspClient {
                 readPayload(l, new ByteArrayOutputStream(), MAX_REPLY);
                 check(status);
             }
+            if (!progress.on(done[0], status)) throw new PspException(PspException.Kind.CANCELLED, "cancelled");
             OutputStream counted = new OutputStream() {
                 @Override public void write(int b) throws IOException {
                     write(new byte[]{(byte) b}, 0, 1);
@@ -350,6 +351,8 @@ public final class PspClient {
                     // a log may have grown since the PSP told its size; the promised bytes are all that counts
                     len = (int) Math.min(len, status - done[0]);
                     if (len <= 0) return;
+                    // before the write too: the first one replaces what the user had under this name
+                    if (!progress.on(done[0], status)) throw new PspException(PspException.Kind.CANCELLED, "cancelled");
                     try {
                         out.write(b, off, len);
                     } catch (IOException e) {

@@ -197,6 +197,20 @@ public class PspClientTest {
         assertEquals(9, psp.files.get("ms0:/f").length);
     }
 
+    @Test public void aDownloadCancelledBeforeItsDataWritesNothing() throws IOException {
+        psp.files.put("ms0:/f", new byte[5000]);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        fails(PspException.Kind.CANCELLED, () -> c.get("ms0:/f", out, (d, t) -> false));
+        assertEquals(0, out.size());
+        boolean[] late = {false};       // pressed between the PSP's answer and the first data
+        fails(PspException.Kind.CANCELLED, () -> c.get("ms0:/f", out, (d, t) -> {
+            boolean first = !late[0];
+            late[0] = true;
+            return first;
+        }));
+        assertEquals(0, out.size());
+    }
+
     @Test public void aFileTheCardCannotReadToItsEnd() throws IOException {
         psp.files.put("ms0:/f", new byte[5000]);
         psp.grown = -2000;
