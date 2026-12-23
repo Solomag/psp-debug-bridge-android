@@ -77,7 +77,7 @@ final class StatusPanel implements Panel {
         session.run(c -> c.text(path, max), t -> {
             String s = t == null ? "" : title == R.string.crash ? PspText.lastCrash(t) : t.trim();
             if (s.isEmpty()) Ui.toast(host, host.getString(title == R.string.crash ? R.string.no_crash : R.string.no_log));
-            else Ui.longText(host, title, s);
+            else Ui.longText(host, title, s, title != R.string.crash);     // the cause of a crash comes first
         }, e -> Ui.error(host, e, session.usb));
     }
 

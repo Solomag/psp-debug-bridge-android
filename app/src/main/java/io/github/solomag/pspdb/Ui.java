@@ -131,8 +131,8 @@ final class Ui {
         in.requestFocus();
     }
 
-    /** A long monospaced text with a way to take it along; opens at its end. */
-    static void longText(Context c, int title, String text) {
+    /** A long monospaced text with a way to take it along; a log opens at its end. */
+    static void longText(Context c, int title, String text, boolean atEnd) {
         TextView t = text(c, text, 12, R.color.text);
         t.setTypeface(Typeface.MONOSPACE);
         t.setTextIsSelectable(true);
@@ -144,7 +144,7 @@ final class Ui {
                     c.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("pspdb", text));
                     toast(c, c.getString(R.string.copied));
                 }).show();
-        s.post(() -> s.scrollTo(0, t.getHeight()));
+        if (atEnd) s.post(() -> s.scrollTo(0, t.getHeight()));
     }
 
     static String explain(Context c, Throwable e, boolean usb) {

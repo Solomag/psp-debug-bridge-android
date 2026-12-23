@@ -1,13 +1,9 @@
 package io.github.solomag.pspdb;
 
 import android.app.AlertDialog;
-import io.github.solomag.pspdb.proto.DirEntry;
+import io.github.solomag.pspdb.proto.Games;
 import io.github.solomag.pspdb.proto.PspClient;
-import io.github.solomag.pspdb.proto.PspException;
 import io.github.solomag.pspdb.proto.PspText;
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
 
 /** Starting games, restarting the PSP. */
 final class Launch {
@@ -38,46 +34,18 @@ final class Launch {
                         })).setNegativeButton(R.string.cancel, null).show();
     }
 
-    /** ISO/CSO files and homebrew folders of the Memory Stick. */
+    /** Everything that can be started, to choose from. */
     static void choose(MainActivity host, Session session) {
         Ui.toast(host, host.getString(R.string.reading));
-        session.run(Launch::games, paths -> {
+        session.run(Games::find, paths -> {
             if (paths.isEmpty()) {
                 Ui.toast(host, host.getString(R.string.no_games));
                 return;
             }
             String[] names = new String[paths.size()];
-            for (int i = 0; i < names.length; i++) {
-                String p = paths.get(i);
-                names[i] = PspText.isIso(p) ? p.substring("ms0:/ISO/".length()) : p.substring("ms0:/PSP/GAME/".length(), p.lastIndexOf('/'));
-            }
+            for (int i = 0; i < names.length; i++) names[i] = Games.title(paths.get(i));
             new AlertDialog.Builder(host).setTitle(R.string.launch).setItems(names, (d, i) -> run(host, paths.get(i)))
                     .setNegativeButton(R.string.cancel, null).show();
         }, e -> Ui.error(host, e, session.usb));
-    }
-
-    private static List<String> games(PspClient c) throws IOException {
-        List<String> out = new ArrayList<>();
-        for (DirEntry e : sorted(c, "ms0:/ISO")) {
-            String p = "ms0:/ISO/" + e.name;
-            if (!e.dir && PspText.isIso(e.name)) out.add(p);
-            else if (e.dir && !e.name.equalsIgnoreCase("VIDEO"))        // ARK's categories
-                for (DirEntry in : sorted(c, p)) if (!in.dir && PspText.isIso(in.name)) out.add(p + "/" + in.name);
-        }
-        for (DirEntry e : sorted(c, "ms0:/PSP/GAME")) if (e.dir) out.add("ms0:/PSP/GAME/" + e.name + "/EBOOT.PBP");
-        return out;
-    }
-
-    private static List<DirEntry> sorted(PspClient c, String dir) throws IOException {
-        List<DirEntry> out;
-        try {
-            out = c.list(dir);
-        } catch (PspException e) {
-            if (e.kind == PspException.Kind.REMOTE) return new ArrayList<>();       // no such folder
-            throw e;
-        }
-        out.removeIf(e -> e.badName);
-        out.sort((a, b) -> a.name.compareToIgnoreCase(b.name));
-        return out;
     }
 }

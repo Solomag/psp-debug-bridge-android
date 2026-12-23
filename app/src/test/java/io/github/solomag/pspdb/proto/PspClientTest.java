@@ -118,6 +118,19 @@ public class PspClientTest {
         assertTrue(l.stream().anyMatch(e -> e.name.equals("Игра.iso") && !e.badName));
     }
 
+    @Test public void findsGamesAlsoInCategories() throws IOException {
+        assertTrue(Games.find(c).isEmpty());
+        for (String f : new String[]{"ISO/", "ISO/b.iso", "ISO/A.CSO", "ISO/readme.txt", "ISO/CAT_x/", "ISO/CAT_x/c.cso", "ISO/VIDEO/", "ISO/VIDEO/film.iso",
+                "PSP/", "PSP/GAME/", "PSP/GAME/HELLO/", "PSP/GAME/HELLO/EBOOT.PBP", "PSP/GAME/HELLO/data/", "PSP/GAME/HELLO/data/EBOOT.PBP",
+                "PSP/GAME/CAT_Apps/", "PSP/GAME/CAT_Apps/Tool/", "PSP/GAME/CAT_Apps/Tool/eboot.pbp", "PSP/GAME/CAT_Apps/empty/", "PSP/GAME/UPDATE/"})
+            psp.files.put("ms0:/" + f, new byte[0]);
+        List<String> l = Games.find(c);
+        assertEquals(List.of("ms0:/ISO/A.CSO", "ms0:/ISO/b.iso", "ms0:/ISO/CAT_x/c.cso", "ms0:/PSP/GAME/CAT_Apps/Tool/eboot.pbp",
+                "ms0:/PSP/GAME/HELLO/EBOOT.PBP"), l);
+        assertEquals("CAT_x/c.cso", Games.title(l.get(2)));
+        assertEquals("CAT_Apps/Tool", Games.title(l.get(3)));
+    }
+
     @Test public void filesGoBothWays() throws IOException {
         for (int size : new int[]{0, 1, 4095, 4096, 4097, 12288, 200_000}) {
             byte[] data = random(size);
