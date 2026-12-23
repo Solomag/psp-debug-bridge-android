@@ -2,9 +2,11 @@ package io.github.solomag.pspdb;
 
 import android.content.Context;
 import android.net.ConnectivityManager;
+import android.net.InetAddresses;
 import android.net.LinkAddress;
 import android.net.LinkProperties;
 import android.net.Network;
+import android.net.NetworkCapabilities;
 import io.github.solomag.pspdb.proto.Net;
 import java.io.IOException;
 import java.net.DatagramSocket;
@@ -39,15 +41,42 @@ final class PhoneNet implements Net {
         return differ >>> (32 - prefix) == 0;
     }
 
-    @Override public Socket socketFor(InetAddress target) throws IOException {
-        Socket s = new Socket();
-        Network n = networkOf(target);
-        if (n != null) n.bindSocket(s);
-        return s;
+    /** A name like "psp.lan" is known to the router, not to the mobile network that may be the default one. */
+    @SuppressWarnings("deprecation")
+    @Override public InetAddress resolve(String host) throws IOException {
+        if (InetAddresses.isNumericAddress(host)) return InetAddresses.parseNumericAddress(host);
+        for (Network n : manager.getAllNetworks()) {
+            NetworkCapabilities c = manager.getNetworkCapabilities(n);
+            if (c == null || c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+                    || !c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) continue;
+            try {
+                return n.getByName(host);
+            } catch (IOException ignored) {
+                // the next network may know it
+            }
+        }
+        return InetAddress.getByName(host);
     }
 
-    @Override public void bind(DatagramSocket socket, InetAddress target) throws IOException {
+    @Override public Socket socketFor(InetAddress target) {
         Network n = networkOf(target);
-        if (n != null) n.bindSocket(socket);
+        Socket s = new Socket();
+        if (n == null) return s;
+        try {
+            n.bindSocket(s);
+            return s;
+        } catch (IOException e) {       // a VPN that allows no way around it; its own routes may still lead there
+            return new Socket();
+        }
+    }
+
+    @Override public void bind(DatagramSocket socket, InetAddress target) {
+        Network n = networkOf(target);
+        if (n == null) return;
+        try {
+            n.bindSocket(socket);
+        } catch (IOException ignored) {
+            // as above: go on without
+        }
     }
 }

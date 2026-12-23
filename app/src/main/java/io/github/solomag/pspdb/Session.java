@@ -35,6 +35,9 @@ final class Session {
 
         void frame(Frame frame, float fps);
 
+        /** The PSP has no picture to give now; the connection and the buttons work. */
+        void refused(IOException error);
+
         /** The picture stopped; it is tried again by itself. */
         void broken(IOException error);
     }
@@ -53,6 +56,7 @@ final class Session {
 
     // the connection thread's own
     private boolean padHeld;
+    private long nextShot;
     private long frameMs = 200;
     private int frames;
     private long framesSince;
@@ -70,11 +74,9 @@ final class Session {
             try {
                 T r = work.run(client);
                 post(() -> done.on(r));
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException x) {    // a file provider may throw anything
+                IOException e = known(x);
                 post(() -> fail.on(e));
-            } catch (RuntimeException e) {      // a file provider's, for one; the stream may be out of step
-                client.close();
-                post(() -> fail.on(new PspException(PspException.Kind.LOCAL_IO, String.valueOf(e.getMessage()), e)));
             }
             if (!visible) client.close();
         });
@@ -105,7 +107,7 @@ final class Session {
         thread.execute(() -> {
             frames = 0;
             fps = 0;
-            framesSince = System.nanoTime();
+            framesSince = nextShot = System.nanoTime();
             step(turn, half, live);
         });
     }
@@ -146,7 +148,24 @@ final class Session {
                 client.pad(c.buttons, c.holdMs, c.stick);
             }
             long t = System.nanoTime();
-            Frame f = client.liveShot(half);
+            if (t < nextShot) {
+                thread.schedule(() -> step(turn, half, live), 50, TimeUnit.MILLISECONDS);
+                return;
+            }
+            Frame f;
+            try {
+                f = client.liveShot(half);
+            } catch (PspException e) {
+                if (!e.isRefusal()) throw e;
+                // no memory or no screen for a moment: the buttons go on meanwhile
+                frames = 0;
+                framesSince = nextShot = System.nanoTime() + 1_000_000_000L;
+                post(() -> {
+                    if (turn == liveTurn) live.refused(e);
+                });
+                thread.execute(() -> step(turn, half, live));
+                return;
+            }
             long now = System.nanoTime();
             frameMs = Math.max((now - t) / 1_000_000, frameMs * 8 / 10);
             frames++;
@@ -160,7 +179,8 @@ final class Session {
                 if (turn == liveTurn) live.frame(f, shown);
             });
             thread.execute(() -> step(turn, half, live));
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException x) {
+            IOException e = known(x);
             if (!client.isOpen()) {         // a break: nothing may stay pressed, also not after the return
                 padHeld = false;
                 pad.reset();
@@ -172,6 +192,13 @@ final class Session {
         }
     }
 
+    /** After an unexpected failure the stream may be out of step. */
+    private IOException known(Exception e) {
+        if (e instanceof IOException) return (IOException) e;
+        client.close();
+        return new PspException(PspException.Kind.LOCAL_IO, String.valueOf(e.getMessage()), e);
+    }
+
     // ---------------------------------------------------------------- restarts
 
     /** Runs a command after which the PSP leaves, then waits until it answers again. */
@@ -179,7 +206,8 @@ final class Session {
         thread.execute(() -> {
             try {
                 work.run(client);
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException x) {
+                IOException e = known(x);
                 post(() -> fail.on(e));
                 return;
             }
@@ -194,8 +222,8 @@ final class Session {
         IOException why = null;
         try {
             client.connect();
-        } catch (IOException e) {
-            why = e;
+        } catch (IOException | RuntimeException e) {
+            why = known(e);
         }
         // an answer before it was seen gone is the old program's: it leaves a moment after replying
         if (why == null && (gone || ms > GONE_LIMIT_MS)) {

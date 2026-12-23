@@ -28,7 +28,7 @@ public final class TcpLink implements Link {
     public static TcpLink connect(Net net, Address to, int timeoutMs) throws PspException {
         Socket s = null;
         try {
-            InetAddress ip = InetAddress.getByName(to.host);
+            InetAddress ip = net.resolve(to.host);
             s = net.socketFor(ip);
             s.connect(new InetSocketAddress(ip, to.port), timeoutMs);
             return new TcpLink(s);
@@ -39,7 +39,7 @@ public final class TcpLink implements Link {
     }
 
     private static PspException.Kind kindOf(IOException e) {
-        if (e instanceof UnknownHostException) return PspException.Kind.BAD_ADDRESS;
+        if (e instanceof UnknownHostException) return PspException.Kind.UNKNOWN_NAME;
         // Android says "... failed: ENETUNREACH (Network is unreachable)", desktop Java "Connection refused"
         StringBuilder all = new StringBuilder();
         for (Throwable t = e; t != null; t = t.getCause()) all.append(t.getMessage()).append(' ');

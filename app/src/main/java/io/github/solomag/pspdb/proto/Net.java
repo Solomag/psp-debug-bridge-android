@@ -10,11 +10,17 @@ import java.net.Socket;
  * Wi-Fi, so the app binds them to the network that has the PSP's subnet.
  */
 public interface Net {
+    InetAddress resolve(String host) throws IOException;
+
     Socket socketFor(InetAddress target) throws IOException;
 
     void bind(DatagramSocket socket, InetAddress target) throws IOException;
 
     Net DEFAULT = new Net() {
+        @Override public InetAddress resolve(String host) throws IOException {
+            return InetAddress.getByName(host);
+        }
+
         @Override public Socket socketFor(InetAddress target) {
             return new Socket();
         }

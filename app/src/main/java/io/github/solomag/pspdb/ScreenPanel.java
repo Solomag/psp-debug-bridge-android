@@ -122,6 +122,11 @@ final class ScreenPanel implements Panel, Session.Live {
         fps.setText(rate > 0 ? String.format(Locale.ROOT, "%.1f fps", rate) : "");
     }
 
+    @Override public void refused(IOException error) {
+        fps.setText("");
+        frame.say(Ui.explain(host, error, session.usb) + "\n\n" + host.getString(R.string.picture_again));
+    }
+
     @Override public void broken(IOException error) {
         pad.letGo();
         fps.setText("");

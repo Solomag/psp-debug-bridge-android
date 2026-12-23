@@ -97,7 +97,7 @@ public class UsbStreamTest {
         for (int size : new int[]{0, 1, 63, 64, 65, 4096, 100_000}) {
             byte[] data = new byte[size];
             new Random(size).nextBytes(data);
-            c.put("ms0:/f", new ByteArrayInputStream(data), size, (d, t) -> true, new boolean[1]);
+            c.put("ms0:/f", new ByteArrayInputStream(data), size, (d, t) -> true, new PspClient.Upload());
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             c.get("ms0:/f", out, (d, t) -> true);
             assertArrayEquals(data, out.toByteArray());

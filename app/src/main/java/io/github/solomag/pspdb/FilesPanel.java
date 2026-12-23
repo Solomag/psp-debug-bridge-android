@@ -6,6 +6,7 @@ import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
@@ -188,9 +189,12 @@ final class FilesPanel implements Panel {
         note.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
-    /** The session is over: nobody will report the end of a transfer any more. */
-    void ended() {
-        if (running != null) running.close();
+    /** The session is over: nobody will report the end of a transfer any more. Returns what to tell about one cut off. */
+    String ended() {
+        Progress p = running;
+        if (p == null) return null;
+        p.close();
+        return p.uploading ? host.getString(R.string.cut_upload, p.name) : null;
     }
 
     // ---------------------------------------------------------------- one entry
@@ -289,7 +293,8 @@ final class FilesPanel implements Panel {
 
     /** The connection went away while the user was choosing a place: the empty file made there goes too. */
     static void orphan(Context c, int code, Intent data) {
-        if (code == DOWNLOAD && data.getData() != null) discard(c.getContentResolver(), data.getData());
+        ContentResolver r = c.getContentResolver();
+        if (code == DOWNLOAD && data.getData() != null && sizeOf(r, data.getData()) == 0) discard(r, data.getData());
         Ui.toast(c, c.getString(R.string.connect_again));
     }
 
@@ -301,6 +306,15 @@ final class FilesPanel implements Panel {
         }
     }
 
+    /** -1 when the provider does not say. */
+    private static long sizeOf(ContentResolver r, Uri uri) {
+        try (Cursor q = r.query(uri, new String[]{OpenableColumns.SIZE}, null, null, null)) {
+            return q != null && q.moveToFirst() && !q.isNull(0) ? q.getLong(0) : -1;
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
     // ---------------------------------------------------------------- progress
 
     private final class Progress implements PspClient.Progress {
@@ -309,7 +323,7 @@ final class FilesPanel implements Panel {
         private final ProgressBar bar;
         private long shownAt;
         private volatile String name = "";
-        volatile boolean cancelled;
+        volatile boolean cancelled, uploading;
 
         Progress(int title) {
             LinearLayout col = Ui.column(host);
@@ -354,6 +368,7 @@ final class FilesPanel implements Panel {
         }
 
         void close() {
+            if (running != this) return;
             running = null;
             dialog.dismiss();
             host.keepScreenOn(false);
@@ -367,16 +382,56 @@ final class FilesPanel implements Panel {
 
     // ---------------------------------------------------------------- transfers
 
+    /** Opens, and so empties, the chosen file only when the first byte is there. */
+    private static final class Late extends OutputStream {
+        private final ContentResolver r;
+        private final Uri uri;
+        private OutputStream out;
+
+        Late(ContentResolver r, Uri uri) {
+            this.r = r;
+            this.uri = uri;
+        }
+
+        boolean opened() {
+            return out != null;
+        }
+
+        void open() throws IOException {
+            if (out != null) return;
+            out = r.openOutputStream(uri, "wt");
+            if (out == null) throw new PspException(PspException.Kind.LOCAL_IO, "no stream");
+        }
+
+        @Override public void write(int b) throws IOException {
+            open();
+            out.write(b);
+        }
+
+        @Override public void write(byte[] b, int off, int len) throws IOException {
+            open();
+            out.write(b, off, len);
+        }
+
+        @Override public void close() throws IOException {
+            if (out != null) out.close();
+        }
+    }
+
     private void download(String path, Uri to) {
         Progress p = new Progress(R.string.download);
         p.file(path.substring(path.lastIndexOf('/') + 1));
         ContentResolver r = host.getContentResolver();
+        boolean[] oldLost = {false};
         session.run(c -> {
-            try (OutputStream out = r.openOutputStream(to, "wt")) {
-                if (out == null) throw new PspException(PspException.Kind.LOCAL_IO, "no stream");
+            long before = sizeOf(r, to);        // the user may have chosen a file with something in it
+            Late out = new Late(r, to);
+            try (out) {
                 c.get(path, out, p);
+                out.open();                     // an empty file is a file too
             } catch (IOException | RuntimeException e) {
-                discard(r, to);
+                if (out.opened() || before == 0) discard(r, to);
+                oldLost[0] = out.opened() && before > 0;
                 throw e;
             }
             return null;
@@ -385,7 +440,9 @@ final class FilesPanel implements Panel {
             Ui.toast(host, host.getString(R.string.downloaded));
         }, e -> {
             p.close();
-            Ui.error(host, real(p, e), session.usb);
+            String text = Ui.explain(host, real(p, e), session.usb);
+            if (oldLost[0]) text += "\n\n" + host.getString(R.string.old_lost_phone);
+            new AlertDialog.Builder(host).setTitle(R.string.failed).setMessage(text).setPositiveButton(R.string.ok, null).show();
         });
     }
 
@@ -393,7 +450,7 @@ final class FilesPanel implements Panel {
         final Uri uri;
         final String name;
         final long size;
-        boolean replaces;       // a file of this name is on the PSP
+        DirEntry old;           // the file of this name on the PSP
 
         Source(Uri uri, String name, long size) {
             this.uri = uri;
@@ -406,7 +463,7 @@ final class FilesPanel implements Panel {
     private void plan(String to, List<Uri> uris) {
         ContentResolver r = host.getContentResolver();
         StringBuilder replaced = new StringBuilder();
-        Ui.toast(host, host.getString(R.string.reading));
+        Progress p = new Progress(R.string.upload);     // also keeps a second transfer from starting meanwhile
         session.run(c -> {
             List<DirEntry> there = c.list(to);
             List<Source> out = new ArrayList<>();
@@ -418,15 +475,20 @@ final class FilesPanel implements Panel {
                 for (DirEntry e : there) {
                     if (!e.name.equalsIgnoreCase(s.name)) continue;
                     if (e.dir) throw new PspException(PspException.Kind.LOCAL_IO, host.getString(R.string.is_folder, s.name));
-                    s.replaces = true;
+                    s.old = e;
                     replaced.append(replaced.length() == 0 ? "" : "\n").append(e.name);
                 }
             }
             return out;
         }, l -> {
+            p.close();
+            if (p.cancelled) return;
             if (replaced.length() == 0) upload(to, l);
             else Ui.confirm(host, host.getString(R.string.replace_q), replaced, R.string.replace, true, () -> upload(to, l));
-        }, e -> Ui.error(host, e, session.usb));
+        }, e -> {
+            p.close();
+            if (!p.cancelled) Ui.error(host, e, session.usb);
+        });
     }
 
     private static Source source(ContentResolver r, Uri u) {
@@ -447,26 +509,19 @@ final class FilesPanel implements Panel {
         Progress p = new Progress(R.string.upload);
         ContentResolver r = host.getContentResolver();
         File cache = new File(host.getCacheDir(), "upload");
-        String[] left = {null};         // an incomplete file that could not be removed
         String[] current = {""};
-        boolean[] oldLost = {false};
+        int[] trace = {0};              // the message about what the failure left on the PSP
         session.run(c -> {
             for (Source s : files) {
                 current[0] = s.name;
                 p.file(s.name);
-                boolean[] begun = {false};
+                p.uploading = true;
+                PspClient.Upload state = new PspClient.Upload();
                 String path = PspText.child(to, s.name);
                 try {
-                    send(c, r, s, path, cache, p, begun);
+                    send(c, r, s, path, cache, p, state);
                 } catch (IOException | RuntimeException e) {
-                    if (begun[0]) {
-                        oldLost[0] = s.replaces;
-                        try {
-                            c.delete(path);
-                        } catch (IOException x) {
-                            left[0] = path;
-                        }
-                    }
+                    trace[0] = cleanUp(c, to, s, state);
                     throw e;
                 } finally {
                     cache.delete();
@@ -480,16 +535,45 @@ final class FilesPanel implements Panel {
         }, e -> {
             p.close();
             String text = current[0] + "\n\n" + Ui.explain(host, real(p, e), session.usb);
-            if (oldLost[0]) text += "\n\n" + host.getString(R.string.old_lost);
-            if (left[0] != null) text += "\n\n" + host.getString(R.string.partial_left, left[0]);
+            if (trace[0] != 0) text += "\n\n" + host.getString(trace[0], current[0]);
             new AlertDialog.Builder(host).setTitle(R.string.failed).setMessage(text).setPositiveButton(R.string.ok, null).show();
             load(dir);
         });
     }
 
-    private static void send(PspClient c, ContentResolver r, Source s, String path, File cache, Progress p, boolean[] begun) throws IOException {
+    /** Removes what a failed upload left; returns the message about it, 0 for none. */
+    private static int cleanUp(PspClient c, String to, Source s, PspClient.Upload state) {
+        if (!state.asked) return 0;
+        try {
+            boolean emptied = state.emptied;
+            if (!emptied) {         // the request may have been lost on the way: then the old file is whole and stays
+                DirEntry now = null;
+                for (DirEntry e : c.list(to)) if (!e.dir && e.name.equalsIgnoreCase(s.name)) now = e;
+                if (now == null) return s.old == null ? 0 : R.string.old_lost;
+                emptied = s.old == null || now.size != s.old.size;
+            }
+            if (emptied) c.delete(PspText.child(to, s.name));
+            return emptied && s.old != null ? R.string.old_lost : 0;
+        } catch (IOException e) {
+            if (e instanceof PspException && ((PspException) e).code == PspClient.NO_SUCH_FILE) return s.old == null ? 0 : R.string.old_lost;
+            return state.emptied ? R.string.partial_left : R.string.maybe_lost;
+        }
+    }
+
+    /** Whether the size a provider told is the file's real one: the PSP's old file is gone before a wrong one shows. */
+    private static boolean sure(ContentResolver r, Source s) {
+        if (s.size <= 0) return false;
+        try (AssetFileDescriptor d = r.openAssetFileDescriptor(s.uri, "r")) {
+            return d != null && d.getLength() == s.size;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static void send(PspClient c, ContentResolver r, Source s, String path, File cache, Progress p, PspClient.Upload state) throws IOException {
         long size = s.size;
-        if (size < 0) {         // the protocol wants the size first
+        boolean direct = sure(r, s);
+        if (!direct) {          // the protocol wants the size first
             try (InputStream in = open(r, s.uri); OutputStream out = new FileOutputStream(cache)) {
                 byte[] b = new byte[65536];
                 for (int n; (n = in.read(b)) > 0; ) {
@@ -499,9 +583,9 @@ final class FilesPanel implements Panel {
             }
             size = cache.length();
         }
-        try (InputStream in = s.size < 0 ? new FileInputStream(cache) : open(r, s.uri)) {
+        try (InputStream in = !direct ? new FileInputStream(cache) : open(r, s.uri)) {
             if (p.cancelled) throw new PspException(PspException.Kind.CANCELLED, "cancelled");
-            c.put(path, in, size, p, begun);
+            c.put(path, in, size, p, state);
             if (in.read() != -1) throw new PspException(PspException.Kind.LOCAL_IO, "the file is longer than its stated size");
         }
     }

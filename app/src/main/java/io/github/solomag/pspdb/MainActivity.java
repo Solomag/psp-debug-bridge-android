@@ -202,7 +202,8 @@ public final class MainActivity extends Activity {
     void disconnect(CharSequence why) {
         if (session == null) return;
         if (connected && !leaving) panels[tab].shut();
-        if (connected) ((FilesPanel) panels[1]).ended();
+        String cut = connected ? ((FilesPanel) panels[1]).ended() : null;
+        if (cut != null) why = why == null ? cut : why + "\n\n" + cut;
         session.end();
         session = null;
         connected = leaving = false;

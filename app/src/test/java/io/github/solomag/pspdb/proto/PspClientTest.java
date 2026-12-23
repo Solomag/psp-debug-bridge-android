@@ -121,14 +121,14 @@ public class PspClientTest {
     @Test public void filesGoBothWays() throws IOException {
         for (int size : new int[]{0, 1, 4095, 4096, 4097, 12288, 200_000}) {
             byte[] data = random(size);
-            boolean[] started = {false};
+            PspClient.Upload started = new PspClient.Upload();
             long[] last = {0};
             c.put("ms0:/f.bin", new ByteArrayInputStream(data), size, (d, t) -> {
-                assertTrue(d > last[0] && d <= t);
+                assertTrue(d >= last[0] && d <= t);
                 last[0] = d;
                 return true;
             }, started);
-            assertTrue(started[0]);
+            assertTrue(started.emptied);
             assertEquals(size, last[0]);
             assertArrayEquals(data, psp.files.get("ms0:/f.bin"));
             ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -147,13 +147,14 @@ public class PspClientTest {
         psp.refuse = PspClient.ERR_STORAGE;
         fails(PspException.Kind.STORAGE, () -> c.list("ms0:/"));
         psp.refuse = PspClient.ERR_PROTECTED;
-        boolean[] started = {false};
+        PspClient.Upload started = new PspClient.Upload();
         fails(PspException.Kind.PROTECTED, () -> c.put("flash0:/x", new ByteArrayInputStream(new byte[9]), 9, (d, t) -> true, started));
-        assertFalse(started[0]);
+        assertFalse(started.emptied);
+        assertFalse("a refusal touches nothing", started.asked);
         psp.refuse = 0;
         psp.writeFails = true;
         fails(PspException.Kind.REMOTE, () -> c.put("ms0:/x", new ByteArrayInputStream(new byte[9]), 9, (d, t) -> true, started));
-        assertTrue(started[0]);
+        assertTrue(started.emptied);
         assertEquals("77%", c.info().get("battery"));
         assertEquals(1, psp.accepted);
     }
@@ -177,12 +178,43 @@ public class PspClientTest {
         assertArrayEquals(psp.files.get("ms0:/f"), out.toByteArray());
     }
 
+    @Test public void aLostFirstAnswerLeavesTheTargetInDoubt() throws IOException {
+        psp.files.put("ms0:/f", new byte[9]);
+        c.connect();
+        psp.dropAfter = 0;
+        PspClient.Upload u = new PspClient.Upload();
+        fails(PspException.Kind.LINK_LOST, () -> c.put("ms0:/f", new ByteArrayInputStream(random(500)), 500, (d, t) -> true, u));
+        assertTrue(u.asked);
+        assertFalse(u.emptied);
+        assertEquals("the PSP had emptied it", 0, psp.files.get("ms0:/f").length);
+    }
+
+    @Test public void anUploadCancelledBeforeItsRequestTouchesNothing() throws IOException {
+        psp.files.put("ms0:/f", new byte[9]);
+        PspClient.Upload u = new PspClient.Upload();
+        fails(PspException.Kind.CANCELLED, () -> c.put("ms0:/f", new ByteArrayInputStream(random(500)), 500, (d, t) -> false, u));
+        assertFalse(u.asked);
+        assertEquals(9, psp.files.get("ms0:/f").length);
+    }
+
+    @Test public void aFileTheCardCannotReadToItsEnd() throws IOException {
+        psp.files.put("ms0:/f", new byte[5000]);
+        psp.grown = -2000;
+        fails(PspException.Kind.SHORT_FILE, () -> c.get("ms0:/f", new ByteArrayOutputStream(), (d, t) -> true));
+        assertEquals("77%", c.info().get("battery"));
+        assertEquals(1, psp.accepted);
+    }
+
+    @Test public void anUnknownNameIsNotABadAddress() {
+        fails(PspException.Kind.UNKNOWN_NAME, () -> TcpLink.connect(Net.DEFAULT, new Address("no-such-host.invalid", 5560), 1000));
+    }
+
     @Test public void aBrokenUploadSaysTheTargetWasTouched() throws IOException {
         c.connect();
         psp.dropUploadAt = 8192;
-        boolean[] started = {false};
+        PspClient.Upload started = new PspClient.Upload();
         fails(PspException.Kind.LINK_LOST, () -> c.put("ms0:/f", new ByteArrayInputStream(random(50_000)), 50_000, (d, t) -> true, started));
-        assertTrue(started[0]);
+        assertTrue(started.emptied);
         c.delete("ms0:/f");
         assertFalse(psp.files.containsKey("ms0:/f"));
     }
@@ -195,8 +227,8 @@ public class PspClientTest {
                 throw new IOException("no space");
             }
         }, (d, t) -> true));
-        fails(PspException.Kind.CANCELLED, () -> c.put("ms0:/g", new ByteArrayInputStream(random(50_000)), 50_000, (d, t) -> d < 9000, new boolean[1]));
-        fails(PspException.Kind.LOCAL_IO, () -> c.put("ms0:/g", new ByteArrayInputStream(random(100)), 200, (d, t) -> true, new boolean[1]));
+        fails(PspException.Kind.CANCELLED, () -> c.put("ms0:/g", new ByteArrayInputStream(random(50_000)), 50_000, (d, t) -> d < 9000, new PspClient.Upload()));
+        fails(PspException.Kind.LOCAL_IO, () -> c.put("ms0:/g", new ByteArrayInputStream(random(100)), 200, (d, t) -> true, new PspClient.Upload()));
         assertEquals("77%", c.info().get("battery"));
     }
 

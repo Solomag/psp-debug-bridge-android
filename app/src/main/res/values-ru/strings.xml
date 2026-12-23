@@ -63,7 +63,10 @@
     <string name="replace">Заменить</string>
     <string name="is_folder">на PSP есть папка с именем %1$s</string>
     <string name="same_name">два файла называются %1$s, отправьте их по одному</string>
-    <string name="old_lost">Прежнего файла с этим именем на PSP больше нет.</string>
+    <string name="old_lost">Прежнего файла %1$s на PSP больше нет.</string>
+    <string name="old_lost_phone">Файла на телефоне, который вы выбрали для замены, больше нет.</string>
+    <string name="maybe_lost">Не удалось проверить, цел ли %1$s на PSP. Проверьте его, прежде чем на него рассчитывать.</string>
+    <string name="cut_upload">Загрузка оборвалась: файл %1$s на PSP может быть неполным или пропасть.</string>
     <string name="no_picker">На телефоне нет приложения для выбора файлов.</string>
     <string name="preparing">Готовлю…</string>
     <string name="cancelling">Отменяю…</string>
@@ -117,6 +120,7 @@
     <string name="failed">Не получилось</string>
 
     <string name="e_address">Это не похоже на адрес PSP. Пример: 192.168.0.50.</string>
+    <string name="e_name">Устройство с таким именем не найдено. Проверьте имя и включён ли Wi-Fi или введите адрес цифрами.</string>
     <string name="e_network">Телефон не в локальной сети. Включите Wi-Fi.</string>
     <string name="e_refused">Устройство отвечает, но плагина pspdb на нём не слышно. Проверьте адрес и включён ли плагин.</string>
     <string name="e_unreachable">PSP не отвечает. Проверьте, что она включена, переключатель WLAN на ней включён, а адрес верный. Если с ПК до PSP доступ есть, а с телефона нет, роутер не пускает устройства Wi-Fi друг к другу («изоляция клиентов»).</string>
@@ -132,6 +136,7 @@
     <string name="e_path">Путь слишком длинный для PSP.</string>
     <string name="e_local">Ошибка на телефоне: %1$s</string>
     <string name="e_no_file">Такого файла или папки на PSP нет.</string>
+    <string name="e_short">PSP не смогла дочитать файл до конца. Возможно, карта памяти повреждена.</string>
     <string name="e_write">PSP не смогла записать файл. Возможно, на карте памяти нет места.</string>
     <string name="e_remote">PSP отказала: ошибка %1$s.</string>
     <string name="e_folder">Папка не удалена. Скорее всего, она не пустая (ошибка %1$s).</string>

@@ -36,7 +36,8 @@ public final class PspClient {
     static final int PUT_WINDOW = 4096, PUT_INFLIGHT = 12288;
 
     private static final int QUICK_MS = 12_000;     // commands answered at once
-    private static final int SLOW_MS = 40_000;      // the Memory Stick may be slow, a file large
+    /** The plugin waits up to 35 s for another command to end before it says BUSY; the Memory Stick may be slow. */
+    private static final int SLOW_MS = 40_000;
     private static final int MAX_REPLY = 8 << 20;   // listings, pictures, texts; never more
     private static final Pattern VERSION = Pattern.compile("PSP Debug Bridge (\\d+)\\.(\\d+)\\S*");
 
@@ -47,6 +48,14 @@ public final class PspClient {
     public interface Progress {
         /** Return false to cancel. */
         boolean on(long done, long total);
+    }
+
+    /** How far an upload got, for whoever cleans up after a failure. */
+    public static final class Upload {
+        /** The request went out: the PSP may have emptied the target. */
+        public volatile boolean asked;
+        /** The PSP confirmed that it has opened, and so emptied, the target. */
+        public volatile boolean emptied;
     }
 
     private final Connector connector;
@@ -244,11 +253,11 @@ public final class PspClient {
     // ---------------------------------------------------------------- commands
 
     public Frame shot(boolean half) throws IOException {
-        byte[] d = again(() -> call(CMD_SHOT, half ? 1 : 0, 0, 0, null, QUICK_MS));
+        byte[] d = again(() -> call(CMD_SHOT, half ? 1 : 0, 0, 0, null, SLOW_MS));
         return Frame.decode(d, d.length);
     }
 
-    /** Like {@link #shot} without a second try: a live picture must notice a break at once. */
+    /** Like {@link #shot} without a second try and with less patience: a live picture must notice a break soon. */
     public Frame liveShot(boolean half) throws IOException {
         byte[] d = call(CMD_SHOT, half ? 1 : 0, 0, 0, null, QUICK_MS);
         return Frame.decode(d, d.length);
@@ -262,7 +271,7 @@ public final class PspClient {
     /** The HOME menu; false where there is none. */
     public boolean home() throws IOException {
         try {
-            call(CMD_HOME, 0, 0, 0, null, QUICK_MS);
+            call(CMD_HOME, 0, 0, 0, null, SLOW_MS);
             return true;
         } catch (PspException e) {
             if (e.kind == PspException.Kind.REMOTE) return false;
@@ -271,7 +280,7 @@ public final class PspClient {
     }
 
     public Map<String, String> info() throws IOException {
-        return PspText.keyValues(utf8(again(() -> call(CMD_INFO, 0, 0, 0, null, QUICK_MS))));
+        return PspText.keyValues(utf8(again(() -> call(CMD_INFO, 0, 0, 0, null, SLOW_MS))));
     }
 
     public List<DirEntry> list(String path) throws IOException {
@@ -351,7 +360,7 @@ public final class PspClient {
                 }
             };
             readPayload(l, counted, (long) status + MAX_REPLY);
-            if (done[0] != status) throw new PspException(PspException.Kind.LINK_LOST, "short file: " + done[0] + " of " + status);
+            if (done[0] != status) throw new PspException(PspException.Kind.SHORT_FILE, "short file: " + done[0] + " of " + status);
             return done[0];
         });
     }
@@ -369,22 +378,26 @@ public final class PspClient {
     }
 
     /**
-     * Uploads exactly size bytes of in, replacing the file. {@code started[0]} becomes true once the PSP has
-     * opened (and so emptied) the target: a failure after that leaves an incomplete file there.
+     * Uploads exactly size bytes of in, replacing the file. The PSP empties the target before the first byte:
+     * after a failure {@code state} tells whether that has happened.
      */
-    public void put(String path, InputStream in, long size, Progress progress, boolean[] started) throws IOException {
+    public void put(String path, InputStream in, long size, Progress progress, Upload state) throws IOException {
         byte[] p = path(path);
         if (size < 0 || size > Integer.MAX_VALUE) throw new PspException(PspException.Kind.LOCAL_IO, "size " + size);
         guarded(() -> {
             Link l = ready();
             l.setReadTimeout(SLOW_MS);
+            // connecting again may have taken seconds, and a request sent now would empty the file
+            if (!progress.on(0, size)) throw new PspException(PspException.Kind.CANCELLED, "cancelled");
+            state.asked = true;
             sendRequest(l, CMD_PUTFILE, p.length, (int) size, PUT_WINDOW, p);
             int status = readHead(l);
             if (status != PUT_ACK) {
+                if (status < 0) state.asked = false;
                 check(status);      // refused: no data goes
                 throw new PspException(PspException.Kind.LINK_LOST, "unexpected answer to put");
             }
-            started[0] = true;
+            state.emptied = true;
             byte[] buf = new byte[PUT_WINDOW];
             long sent = 0, acked = 0;
             while (acked < size) {
@@ -437,7 +450,7 @@ public final class PspClient {
     }
 
     public void reboot(int mode) throws IOException {
-        call(CMD_REBOOT, mode, 0, 0, null, QUICK_MS);
+        call(CMD_REBOOT, mode, 0, 0, null, SLOW_MS);
         close();
     }
 

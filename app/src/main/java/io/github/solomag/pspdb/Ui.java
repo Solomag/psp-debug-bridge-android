@@ -152,6 +152,8 @@ final class Ui {
         PspException p = (PspException) e;
         switch (p.kind) {
             case BAD_ADDRESS: return c.getString(R.string.e_address);
+            case UNKNOWN_NAME: return c.getString(R.string.e_name);
+            case SHORT_FILE: return c.getString(R.string.e_short);
             case NO_NETWORK: return c.getString(R.string.e_network);
             case REFUSED: return c.getString(R.string.e_refused);
             case UNREACHABLE: return c.getString(R.string.e_unreachable);

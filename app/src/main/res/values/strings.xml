@@ -64,7 +64,10 @@
     <string name="replace">Replace</string>
     <string name="is_folder">there is a folder named %1$s</string>
     <string name="same_name">two of the files are named %1$s, send them one at a time</string>
-    <string name="old_lost">The old file with this name is no longer on the PSP.</string>
+    <string name="old_lost">The old %1$s is no longer on the PSP.</string>
+    <string name="old_lost_phone">The file you chose to replace on the phone is gone.</string>
+    <string name="maybe_lost">It could not be checked whether %1$s on the PSP is whole. Look at it before you rely on it.</string>
+    <string name="cut_upload">The upload was cut off: %1$s on the PSP may be incomplete or gone.</string>
     <string name="no_picker">This phone has no file picker.</string>
     <string name="preparing">Preparing…</string>
     <string name="cancelling">Cancelling…</string>
@@ -118,6 +121,7 @@
     <string name="failed">It did not work</string>
 
     <string name="e_address">This is not an address of a PSP. It looks like 192.168.0.50.</string>
+    <string name="e_name">No device with this name was found. Check the name and that Wi-Fi is on, or type the address in numbers.</string>
     <string name="e_network">The phone is not in a local network. Turn Wi-Fi on.</string>
     <string name="e_refused">The device answers, but the pspdb plugin does not. Check the address and that the plugin is on.</string>
     <string name="e_unreachable">The PSP does not answer. Check that it is on, its WLAN switch is on, and the address is right. If the PC reaches the PSP and the phone does not, the router keeps its Wi-Fi clients apart (“client isolation”).</string>
@@ -133,11 +137,12 @@
     <string name="e_path">The path is too long for the PSP.</string>
     <string name="e_local">Problem on the phone: %1$s</string>
     <string name="e_no_file">There is no such file or folder on the PSP.</string>
+    <string name="e_short">The PSP could not read the file to its end. The Memory Stick may be damaged.</string>
     <string name="e_write">The PSP could not write the file. The Memory Stick may be full.</string>
     <string name="e_remote">The PSP refused: error %1$s.</string>
     <string name="e_folder">The folder was not deleted. It is probably not empty (error %1$s).</string>
     <string name="e_other">Error: %1$s</string>
-    <string name="e_usb_none">No PSP on the USB cable. Plug it in through an OTG adapter and leave “USB Connection” on the PSP.</string>
+    <string name="e_usb_none">No PSP on the USB cable. Plug it in through an OTG adapter and exit the “USB Connection” screen on the PSP.</string>
     <string name="e_usb_permission">Without access to the USB device there is no connection. Try again and allow it.</string>
     <string name="e_usb_open">The PSP is on the cable but could not be opened. Unplug the cable and plug it in again.</string>
     <string name="e_usb_silent">The PSP is on the cable but does not answer. Unplug the cable and plug it in again.</string>
