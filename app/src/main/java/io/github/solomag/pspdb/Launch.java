@@ -22,17 +22,19 @@ final class Launch {
     }
 
     static void reboot(MainActivity host) {
-        String[] modes = {host.getString(R.string.reboot_xmb), host.getString(R.string.reboot_cold), host.getString(R.string.power_off)};
-        new AlertDialog.Builder(host).setTitle(R.string.reboot).setItems(modes, (d, which) ->
-                Ui.confirm(host, modes[which] + "?", host.getString(which == PspClient.REBOOT_OFF ? R.string.off_text : R.string.reboot_text),
-                        which == PspClient.REBOOT_OFF ? R.string.power_off_yes : R.string.reboot_yes, true, () -> {
-                            Session.Work<Void> work = c -> {
-                                c.reboot(which);
-                                return null;
-                            };
-                            if (which == PspClient.REBOOT_OFF) host.turnOff(work);
-                            else host.leave(work, R.string.rebooting);
-                        })).setNegativeButton(R.string.cancel, null).show();
+        String[] names = {host.getString(R.string.reboot_xmb), host.getString(R.string.power_off)};
+        new AlertDialog.Builder(host).setTitle(R.string.reboot).setItems(names, (d, which) -> {
+            boolean off = which == 1;
+            Ui.confirm(host, names[which] + "?", host.getString(off ? R.string.off_text : R.string.reboot_text),
+                    off ? R.string.power_off_yes : R.string.reboot_yes, true, () -> {
+                        Session.Work<Void> work = c -> {
+                            c.reboot(off ? PspClient.REBOOT_OFF : PspClient.REBOOT_XMB);
+                            return null;
+                        };
+                        if (off) host.turnOff(work);
+                        else host.leave(work, R.string.rebooting);
+                    });
+        }).setNegativeButton(R.string.cancel, null).show();
     }
 
     /** Everything that can be started, to choose from. */

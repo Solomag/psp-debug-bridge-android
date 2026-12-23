@@ -30,7 +30,8 @@ public final class PspClient {
     /** CMD_PATH_MAX of the plugin less the final zero; a longer path makes it drop the client. */
     static final int PATH_MAX = 199;
 
-    public static final int REBOOT_XMB = 0, REBOOT_COLD = 1, REBOOT_OFF = 2;
+    /** The plugin also has 1, a cold reset: left out, it is suspected of corrupting the PSP's settings. */
+    public static final int REBOOT_XMB = 0, REBOOT_OFF = 2;
 
     /** An upload goes in windows the PSP acknowledges, with this much on the way at most. */
     static final int PUT_WINDOW = 4096, PUT_INFLIGHT = 12288;

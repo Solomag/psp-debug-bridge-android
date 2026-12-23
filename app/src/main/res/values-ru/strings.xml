@@ -105,7 +105,6 @@
     <string name="starting">PSP запускает игру и ответит примерно через минуту. Если не ответит, игра не оставила памяти для Wi-Fi.</string>
     <string name="reboot">Перезапуск, выключение</string>
     <string name="reboot_xmb">Быстрый перезапуск в меню</string>
-    <string name="reboot_cold">Полный перезапуск</string>
     <string name="reboot_yes">Перезапустить</string>
     <string name="reboot_text">Запущенная игра закроется. Несохранённое пропадёт.</string>
     <string name="rebooting">PSP перезапускается и ответит примерно через минуту.</string>

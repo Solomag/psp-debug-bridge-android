@@ -106,7 +106,6 @@
     <string name="starting">The PSP is starting the game. It answers again in up to a minute. If it does not, the game leaves no room for Wi-Fi.</string>
     <string name="reboot">Restart, turn off</string>
     <string name="reboot_xmb">Quick restart to the menu</string>
-    <string name="reboot_cold">Full restart</string>
     <string name="reboot_yes">Restart</string>
     <string name="reboot_text">The running game will close. Unsaved progress is lost.</string>
     <string name="rebooting">The PSP is restarting. It answers again in up to a minute.</string>
