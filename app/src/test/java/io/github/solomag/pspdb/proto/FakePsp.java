@@ -40,6 +40,17 @@ final class FakePsp implements Closeable {
     volatile int accepted;
     volatile int buttons, stick;
     volatile long holdUntil;
+    volatile int deadAfter = -1;    // the link dies for good when this many more requests were answered
+    volatile boolean deadDone;      // and the request that hits it is done before that
+    volatile boolean dead;
+    volatile boolean old;           // a plugin without RENAME, HASH, SWAP
+    volatile String mode = "xmb";
+    volatile String game = "";
+    static final int BASE = MemScan.RAM_BASE;
+    final byte[] ram = new byte[3 * MemScan.CHUNK + 4096];
+    final List<int[]> frozen = new ArrayList<>();    // {address, value, width}
+    final ByteArrayOutputStream macro = new ByteArrayOutputStream();
+    volatile int macroState;
 
     FakePsp() throws IOException {
         this(0);
@@ -70,6 +81,7 @@ final class FakePsp implements Closeable {
             try (Socket s = server.accept()) {
                 s.setSoTimeout(30000);
                 accepted++;
+                if (dead) continue;
                 session(s.getInputStream(), s.getOutputStream());
             } catch (IOException e) {
                 // the client left, or a planned break
@@ -107,7 +119,7 @@ final class FakePsp implements Closeable {
                 while (in.read() >= 0) { }      // until the client gives up
                 return;
             }
-            boolean hasPath = cmd == 6 || cmd == 7 || cmd == 8 || cmd == 9 || cmd == 10 || cmd == 13;
+            boolean hasPath = cmd == 6 || cmd == 7 || cmd == 8 || cmd == 9 || cmd == 10 || cmd == 13 || cmd == 46;
             if (hasPath && (a <= 0 || a >= 200)) return;
             String path = hasPath ? new String(take(in, a), StandardCharsets.UTF_8) : "";
             if (refuse != 0 && cmd != 1 && cmd != 17) {
@@ -115,6 +127,25 @@ final class FakePsp implements Closeable {
                 continue;
             }
             log.add(cmd + " " + path + (cmd == 17 || cmd == 12 || cmd == 2 ? Integer.toHexString(a) : ""));
+            OutputStream to = out;
+            if (deadAfter == 0) {
+                dead = true;
+                deadAfter = -1;
+                if (!deadDone) return;
+                to = new ByteArrayOutputStream();      // done, the answer never arrives
+                if (cmd == 7 && c != 0) {               // a windowed upload cannot go on: opened, so emptied
+                    files.put(path, new byte[0]);
+                    return;
+                }
+            } else if (deadAfter > 0) {
+                deadAfter--;
+            }
+            run(in, to, cmd, a, b, c, path);
+            if (dead) return;
+        }
+    }
+
+    private void run(InputStream in, OutputStream out, int cmd, int a, int b, int c, String path) throws IOException {
             switch (cmd) {
                 case 1: text(out, greeting); break;
                 case 2: shot(out, a == 1); break;
@@ -131,13 +162,14 @@ final class FakePsp implements Closeable {
                 }
                 case 7: put(in, out, path, b, c); break;
                 case 8: {
-                    boolean had = files.remove(path) != null;
+                    boolean had = files.remove(path) != null || emptyFolder(path) && files.remove(path + "/") != null;
                     resp(out, had ? 0 : PspClient.NO_SUCH_FILE, 0);
                     break;
                 }
                 case 9: list(out, path); break;
                 case 10: files.put(path + "/", new byte[0]); resp(out, 0, 0); break;
-                case 11: text(out, "version=2.9.0\nmode=xmb\nbattery=77%\nms_free_mb=1024\nms_total_mb=30000\n"); break;
+                case 11: text(out, "version=2.9.0\nmode=" + mode + "\n" + (game.isEmpty() ? "" : "game=" + game + "\n")
+                        + "battery=77%\nms_free_mb=1024\nms_total_mb=30000\n"); break;
                 case 12: resp(out, 0, 0); break;
                 case 13: resp(out, files.containsKey(path) ? 0 : PspClient.NO_SUCH_FILE, 0); break;
                 case 17:
@@ -146,8 +178,177 @@ final class FakePsp implements Closeable {
                     holdUntil = System.nanoTime() + b * 1_000_000L;
                     resp(out, 0, 0);
                     break;
+                case 20: {
+                    String from = str(in, a), dest = str(in, b);
+                    byte[] f = files.get(from);
+                    if (f != null) files.put(dest, f.clone());
+                    resp(out, f == null ? PspClient.NO_SUCH_FILE : f.length, 0);
+                    break;
+                }
+                case 45: {
+                    if (old) {
+                        resp(out, -1, 0);
+                        break;
+                    }
+                    if (a == 0 && b == 0) {
+                        resp(out, -2, 0);
+                        break;
+                    }
+                    String from = str(in, a), dest = str(in, b);
+                    resp(out, move(from, dest, c != 0) ? 0 : PspClient.NO_SUCH_FILE, 0);
+                    break;
+                }
+                case 46: {
+                    byte[] f = files.get(path);
+                    if (old || f == null) {
+                        resp(out, old ? -1 : PspClient.NO_SUCH_FILE, 0);
+                        break;
+                    }
+                    resp(out, f.length, 20);
+                    try {
+                        out.write(java.security.MessageDigest.getInstance("SHA-1").digest(f));
+                    } catch (java.security.NoSuchAlgorithmException e) {
+                        throw new IOException(e);
+                    }
+                    break;
+                }
+                case 47: {
+                    String[] n = str(in, a).split("\n");
+                    synchronized (files) {
+                        if (!present(n[0]) || !present(n[1]) || present(n[2])) {
+                            resp(out, PspClient.NO_SUCH_FILE, 0);
+                            break;
+                        }
+                        move(n[1], n[2], false);
+                        move(n[0], n[1], false);
+                    }
+                    resp(out, 0, 0);
+                    break;
+                }
+                case 22: text(out, "M|free|1\nP|2|" + Integer.toHexString(BASE) + "|" + Integer.toHexString(ram.length) + "|0|0|0\n"); break;
+                case 23: {
+                    int off = a - BASE;
+                    if (off < 0 || b < 0 || off + b > ram.length) {
+                        resp(out, -2, 0);
+                        break;
+                    }
+                    resp(out, b, -1);
+                    chunks(out, java.util.Arrays.copyOfRange(ram, off, off + b), 4096);
+                    break;
+                }
+                case 25: {
+                    int off = a - BASE;
+                    if (off < 0 || off + c > ram.length) {
+                        resp(out, -2, 0);
+                        break;
+                    }
+                    for (int i = 0; i < c; i++) ram[off + i] = (byte) (b >>> 8 * i);
+                    resp(out, 0, 0);
+                    break;
+                }
+                case 26: freeze(out, a, b, c >> 8, c & 255); break;
+                case 27: macro(in, out, a, b, c); break;
                 default: resp(out, -1, 0);
             }
+    }
+
+    private void freeze(OutputStream out, int address, int value, int op, int width) throws IOException {
+        if (op == 0) {
+            frozen.removeIf(f -> f[0] == address);
+            if (frozen.size() >= 16) {
+                resp(out, -4, 0);
+                return;
+            }
+            frozen.add(new int[]{address, value, width});
+            resp(out, 0, 0);
+        } else if (op == 1) {
+            resp(out, frozen.removeIf(f -> f[0] == address) ? 0 : -2, 0);
+        } else if (op == 2) {
+            frozen.clear();
+            resp(out, 0, 0);
+        } else {
+            ByteBuffer x = ByteBuffer.allocate(12 * frozen.size()).order(ByteOrder.LITTLE_ENDIAN);
+            for (int[] f : frozen) x.putInt(f[0]).putInt(f[1]).putInt(f[2]);
+            resp(out, frozen.size(), x.capacity());
+            out.write(x.array());
+        }
+    }
+
+    private void macro(InputStream in, OutputStream out, int op, int arg, int length) throws IOException {
+        byte[] data = length > 0 ? take(in, length) : new byte[0];
+        switch (op) {
+            case 0: {
+                ByteBuffer x = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN);
+                x.putInt(macroState).putInt(macro.size() / 8).putInt(0);
+                resp(out, 0, 12);
+                out.write(x.array());
+                break;
+            }
+            case 1:
+                if (macroState != 0) {
+                    resp(out, -2, 0);
+                    break;
+                }
+                macroState = 1;
+                resp(out, 0, 0);
+                break;
+            case 2:
+                macroState = 0;
+                resp(out, macro.size() / 8, 0);
+                break;
+            case 3:
+                if (macro.size() == 0) {
+                    resp(out, -3, 0);
+                    break;
+                }
+                macroState = 2;
+                resp(out, 0, 0);
+                break;
+            case 4:
+                resp(out, 0, -1);
+                chunks(out, macro.toByteArray(), 64);
+                break;
+            case 5:
+                if (arg == 0) macro.reset();
+                if (arg != macro.size() / 8 || data.length > 64 * 8) {
+                    resp(out, -4, 0);
+                    break;
+                }
+                macro.write(data);
+                resp(out, 0, 0);
+                break;
+            default: resp(out, -1, 0);
+        }
+    }
+
+    private static String str(InputStream in, int n) throws IOException {
+        return new String(take(in, n), StandardCharsets.UTF_8);
+    }
+
+    private boolean present(String path) {
+        return files.containsKey(path) || files.containsKey(path + "/");
+    }
+
+    private boolean emptyFolder(String path) {
+        synchronized (files) {
+            for (String k : files.keySet()) if (k.startsWith(path + "/") && k.length() > path.length() + 1) return false;
+        }
+        return true;
+    }
+
+    private boolean move(String from, String dest, boolean replace) {
+        synchronized (files) {
+            if (!present(from) || present(dest) && !replace) return false;
+            byte[] f = files.remove(from);
+            if (f != null) {
+                files.put(dest, f);
+                return true;
+            }
+            Map<String, byte[]> moved = new TreeMap<>();
+            for (String k : new ArrayList<>(files.keySet()))
+                if (k.startsWith(from + "/")) moved.put(dest + k.substring(from.length()), files.remove(k));
+            files.putAll(moved);
+            return true;
         }
     }
 
@@ -175,6 +376,14 @@ final class FakePsp implements Closeable {
 
     private void list(OutputStream out, String path) throws IOException {
         String dir = path.endsWith("/") ? path : path + "/";
+        boolean there = dir.equals("ms0:/");
+        synchronized (files) {
+            for (String k : files.keySet()) there |= k.startsWith(dir);
+        }
+        if (!there) {
+            resp(out, PspClient.NO_SUCH_FILE, 0);
+            return;
+        }
         resp(out, 0, -1);
         synchronized (files) {
             for (Map.Entry<String, byte[]> f : files.entrySet()) {

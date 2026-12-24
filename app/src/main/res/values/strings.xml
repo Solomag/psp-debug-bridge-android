@@ -147,4 +147,170 @@
     <string name="e_usb_open">The PSP is on the cable but could not be opened. Unplug the cable and plug it in again.</string>
     <string name="e_usb_silent">The PSP is on the cable but does not answer. Unplug the cable and plug it in again.</string>
     <string name="e_usb_lost">The USB connection was lost. Check the cable.</string>
+
+    <string name="tab_tools">Tools</string>
+    <string name="saves">Saves</string>
+    <string name="plugins">Plugins</string>
+    <string name="scan">Memory scan</string>
+    <string name="recording">Button recording</string>
+    <string name="saves_about">Copies of saved games on the phone, with history. Compare and put back.</string>
+    <string name="plugins_about">ARK’s plugin list: switch, install, remove, and go back if the PSP stops booting.</string>
+    <string name="scan_about">Find a value in the running game: change, freeze, save as a cheat code.</string>
+    <string name="recording_about">Record what is pressed on the PSP and play it again.</string>
+    <string name="back_to_tools">Back to the tools</string>
+    <string name="later">Later</string>
+    <string name="press_refresh">Press “Refresh” to read the list again.</string>
+    <string name="backup_all">Back up all</string>
+    <string name="export_zip">Export ZIP</string>
+    <string name="repair">Repair the interrupted restore</string>
+    <string name="no_copies">No copy on the phone</string>
+    <string name="copies">Copies: %1$d, the last from %2$s</string>
+    <string name="on_phone">Copy on the phone</string>
+    <string name="only_on_phone">Only on the phone, not on the PSP</string>
+    <string name="no_saves">No saves.</string>
+    <string name="restore_was_cut">A restore was cut off. Press “Repair” to put the save back in order.</string>
+    <string name="back_up">Copy to the phone</string>
+    <string name="versions_of_save">Copies</string>
+    <string name="backed_up">Copied</string>
+    <string name="backup_same">Not changed since the last copy</string>
+    <string name="backup_all_done">New copies: %1$d. Unchanged: %2$d.</string>
+    <string name="why_before_restore">as it was before a restore</string>
+    <string name="why_interrupted">left by an interrupted restore</string>
+    <string name="compare">Compare with the PSP</string>
+    <string name="restore">Put back</string>
+    <string name="diff_new">new on the PSP: %1$s</string>
+    <string name="diff_gone">not on the PSP: %1$s</string>
+    <string name="diff_changed">changed: %1$s</string>
+    <string name="diff_none">The save on the PSP is the same as this copy.</string>
+    <string name="restore_q">Put this copy on the PSP?</string>
+    <string name="restore_text">%1$s will become as it was on %2$s. The save as it is now is copied to the phone first. The PSP has to be in its menu (XMB), without a USB connection screen. Do not turn it off until this is done.</string>
+    <string name="restore_ark">This is a folder of ARK, the custom firmware, not of a game. A wrong one can stop ARK from starting.</string>
+    <string name="restored">Put back</string>
+    <string name="restore_same">The PSP has exactly this version already</string>
+    <string name="cut_restore">The restore was cut off. Connect again and open Tools → Saves: press “Repair” if it is offered, then put the copy back once more. The save from before, if there was one, is copied to the phone.</string>
+    <string name="repaired_back">%1$s: the save from before is back</string>
+    <string name="repaired_removed">%1$s: leftovers removed</string>
+    <string name="repaired_nothing">Nothing to repair.</string>
+    <string name="nothing_to_export">No copies on the phone yet</string>
+    <string name="exported">Exported</string>
+    <string name="install">Install</string>
+    <string name="history">History</string>
+    <string name="undo_change">Undo last change</string>
+    <string name="keep_change">Keep the change</string>
+    <string name="plugin_on">on · %1$s</string>
+    <string name="plugin_off">off · %1$s</string>
+    <string name="plugins_none">The list is empty.</string>
+    <string name="plugins_failed">The last change did not boot and was taken back by the plugin. If plugins are missing now, restart the PSP once more.</string>
+    <string name="plugins_trying">The PSP is checking the last change: wait about 20 seconds in the menu and refresh. If plugins are missing although the menu works, the PSP could not put the old list back (card full?): free some space and press “Undo last change”, not “Keep”.</string>
+    <string name="plugins_armed">The last change is checked at the next start of the PSP.</string>
+    <string name="plugins_no_guard">This plugin does not take back a change that does not boot. Update pspdb on the PSP to 2.10.</string>
+    <string name="switch_on">Switch on</string>
+    <string name="switch_off">Switch off</string>
+    <string name="remove_line">Remove from the list</string>
+    <string name="remove_file">Remove and delete the file</string>
+    <string name="remove_line_text">The file stays on the card.</string>
+    <string name="remove_file_text">A copy of the file stays on the phone.</string>
+    <string name="off_ours">This is pspdb itself. After the restart the phone and the PC will not reach the PSP, until you switch it on again on the PSP.</string>
+    <string name="plugins_writing">Writing the plugin list…</string>
+    <string name="plugins_done">Done. The change takes effect after a restart.</string>
+    <string name="advice_no_guard">If the PSP does not boot, hold R while turning it on (recovery menu) and switch the plugin off.</string>
+    <string name="advice_pspdb_off">pspdb is not on for the menu, so it cannot take this change back. If the PSP does not boot, hold R while turning it on.</string>
+    <string name="advice_before">Starts before pspdb, so it is not covered by the rollback: %1$s. If the PSP does not boot, hold R while turning it on.</string>
+    <string name="advice_covered">If the PSP does not reach the menu, switch it off and on again: pspdb puts the old list back.</string>
+    <string name="undo_text">The list from before the last change goes back to the PSP.</string>
+    <string name="history_text">This list from the phone goes to the PSP.</string>
+    <string name="put_back">Put back</string>
+    <string name="keep_text">The plugin stops watching this change: it will not be taken back if the PSP does not boot.</string>
+    <string name="history_none">No earlier lists yet</string>
+    <string name="plugins_missing">Switched on but not on the card:\n%1$s</string>
+    <string name="cut_plugins">The change of plugins was cut off. Connect again and look at Tools → Plugins before restarting the PSP.</string>
+    <string name="install_where">Where should %1$s run?</string>
+    <string name="install_nowhere">Choose at least one place</string>
+    <string name="place_vsh">PSP menu (XMB)</string>
+    <string name="place_game">Games</string>
+    <string name="place_umd">Games from UMD</string>
+    <string name="place_homebrew">Homebrew</string>
+    <string name="place_pops">PS1 games</string>
+    <string name="scan_value">Value</string>
+    <string name="scan_first">Scan</string>
+    <string name="scan_new">New</string>
+    <string name="scan_next">Narrow</string>
+    <string name="scan_undo">Undo</string>
+    <string name="frozen">Frozen</string>
+    <string name="scan_how">Start the game, type the value you see (or leave empty) and press Scan. Change it in the game and narrow down until few addresses are left.</string>
+    <string name="scan_found">Found: %1$d</string>
+    <string name="scan_found_more">Found: %1$d, showing the first %2$d</string>
+    <string name="write_value">Write a value</string>
+    <string name="freeze">Freeze</string>
+    <string name="add_cheat">Add as a cheat code</string>
+    <string name="copy_address">Copy the address</string>
+    <string name="frozen_done">Frozen</string>
+    <string name="written">Written</string>
+    <string name="cheat_name">Code name</string>
+    <string name="cheat_which">Which database?</string>
+    <string name="no_cheat_db">No cheat database on the card. Looked for:\n%1$s</string>
+    <string name="cheat_added">Added. CWCheat reads the database when the game starts.</string>
+    <string name="cut_cheat">Adding the code was cut off. The database on the card is the old one or the new one: look whether the code is there.</string>
+    <string name="frozen_none">Nothing is frozen.</string>
+    <string name="unfreeze_title">Tap to unfreeze</string>
+    <string name="unfreeze_all">Unfreeze all</string>
+    <string name="unfrozen">Unfrozen</string>
+    <string name="record">Record</string>
+    <string name="stop_save">Stop, save</string>
+    <string name="stop">Stop</string>
+    <string name="is_recording">Recording. Play on the PSP, then press “Stop, save”.</string>
+    <string name="is_playing">The PSP is playing a recording.</string>
+    <string name="record_how">Press “Record” and play on the PSP itself. Tap a saved recording to play it again.</string>
+    <string name="seconds">%1$.1f s</string>
+    <string name="replay">Play on the PSP</string>
+    <string name="show_text">Show as text</string>
+    <string name="rename">Rename</string>
+    <string name="new_name">New name</string>
+    <string name="t_old">The plugin on the PSP is too old for this. Update it to 2.10 or newer.</string>
+    <string name="t_not_xmb">The PSP has to be in its menu (XMB) for this.</string>
+    <string name="t_bad_name">A file name the phone cannot keep: %1$s</string>
+    <string name="t_psp_file">The PSP refused: %1$s</string>
+    <string name="t_save_damaged">The copy on the phone is damaged: %1$s</string>
+    <string name="t_save_changed">%1$s changed on the PSP while it was being read. Try again.</string>
+    <string name="t_save_not_sent">The save on the PSP is as it was (%1$s).</string>
+    <string name="t_restore_cut">The restore of %1$s stopped in the middle. Press “Repair” if it is offered, then put the copy back once more. The save from before, if there was one, is on the phone.</string>
+    <string name="t_verify">What was written does not match: %1$s</string>
+    <string name="t_pending">The PSP is still checking the previous change. Wait in the menu and try again.</string>
+    <string name="t_list_not_written">The plugin list may not be written. Look at it before restarting the PSP.</string>
+    <string name="t_not_prx">This is not a PSP plugin (.prx): %1$s</string>
+    <string name="t_duplicate">A plugin of this name is already at another place: %1$s</string>
+    <string name="t_ours">pspdb itself is not changed this way.</string>
+    <string name="t_no_pspdb">That list has pspdb off for the menu: the phone could not reach the PSP after it.</string>
+    <string name="t_no_previous">There is no earlier list on the PSP.</string>
+    <string name="t_bad_path">ARK cannot use this name: %1$s</string>
+    <string name="t_value">Not a value of this type: %1$s</string>
+    <string name="t_memory">The PSP did not give or take this memory (%1$s). Is the game still running?</string>
+    <string name="t_not_frozen">%1$s is not frozen</string>
+    <string name="t_frozen_full">No more than 16 values can be frozen.</string>
+    <string name="t_no_game">No game is running: the code would not know whose it is.</string>
+    <string name="t_cheat_backup">The backup of the database is much shorter than the database: %1$s. Look at both on a PC.</string>
+    <string name="t_macro_busy">The PSP is recording or playing already. Stop it first.</string>
+    <string name="t_macro_empty">The recording is empty.</string>
+    <string name="t_macro_long">The recording is too long.</string>
+    <string name="t_macro_bad">Line %1$s of the recording is not understood.</string>
+    <string-array name="scan_types">
+        <item>8 bit</item>
+        <item>16 bit</item>
+        <item>32 bit</item>
+        <item>float</item>
+    </string-array>
+    <string-array name="scan_ops">
+        <item>equal to</item>
+        <item>not equal to</item>
+        <item>greater than</item>
+        <item>less than</item>
+        <item>changed</item>
+        <item>unchanged</item>
+        <item>increased</item>
+        <item>decreased</item>
+    </string-array>
+    <string name="t_no_memory">Not enough memory on the phone for this. Start a new scan.</string>
+    <string name="keep_trying_text">If plugins are missing in the menu now, this list may hang the PSP: keeping it removes the protection. Use “Undo last change” instead.</string>
+    <string name="keep_failed_text">The note about the change that was taken back is removed. The list stays as it is.</string>
+    <string name="plugins_held_again">If plugins were missing before this, one more restart brings them back.</string>
 </resources>

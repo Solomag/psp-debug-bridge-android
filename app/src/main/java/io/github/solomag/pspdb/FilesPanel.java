@@ -295,13 +295,13 @@ final class FilesPanel implements Panel {
     static void orphan(Context c, int code, Intent data) {
         ContentResolver r = c.getContentResolver();
         Uri to = data.getData();
-        if (code == DOWNLOAD && to != null) new Thread(() -> {
+        if ((code == DOWNLOAD || code == ToolsPanel.EXPORT) && to != null) new Thread(() -> {
             if (realSize(r, to) == 0) discard(r, to);
         }).start();
         Ui.toast(c, c.getString(R.string.connect_again));
     }
 
-    private static void discard(ContentResolver r, Uri uri) {
+    static void discard(ContentResolver r, Uri uri) {
         try {
             DocumentsContract.deleteDocument(r, uri);
         } catch (IOException | RuntimeException ignored) {

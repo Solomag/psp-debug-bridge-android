@@ -6,6 +6,7 @@ import io.github.solomag.pspdb.proto.Frame;
 import io.github.solomag.pspdb.proto.PadState;
 import io.github.solomag.pspdb.proto.PspClient;
 import io.github.solomag.pspdb.proto.PspException;
+import io.github.solomag.pspdb.proto.ToolException;
 import java.io.IOException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -74,7 +75,7 @@ final class Session {
             try {
                 T r = work.run(client);
                 post(() -> done.on(r));
-            } catch (IOException | RuntimeException x) {    // a file provider may throw anything
+            } catch (IOException | RuntimeException | OutOfMemoryError x) {     // a file provider may throw anything
                 IOException e = known(x);
                 post(() -> fail.on(e));
             }
@@ -193,9 +194,10 @@ final class Session {
     }
 
     /** After an unexpected failure the stream may be out of step. */
-    private IOException known(Exception e) {
+    private IOException known(Throwable e) {
         if (e instanceof IOException) return (IOException) e;
         client.close();
+        if (e instanceof OutOfMemoryError) return new ToolException(ToolException.Code.SCAN_NO_MEMORY);
         return new PspException(PspException.Kind.LOCAL_IO, String.valueOf(e.getMessage()), e);
     }
 

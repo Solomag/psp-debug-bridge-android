@@ -30,10 +30,10 @@ import io.github.solomag.pspdb.proto.PspException;
 import io.github.solomag.pspdb.proto.TcpLink;
 import io.github.solomag.pspdb.proto.UsbStream;
 
-/** The only window: the connect screen, or the three tabs of a connected PSP. */
+/** The only window: the connect screen, or the tabs of a connected PSP. */
 public final class MainActivity extends Activity {
     private static final String PERMISSION = "io.github.solomag.pspdb.USB_PERMISSION";
-    private static final int[] TABS = {R.string.tab_screen, R.string.tab_files, R.string.tab_status};
+    private static final int[] TABS = {R.string.tab_screen, R.string.tab_files, R.string.tab_status, R.string.tab_tools};
 
     private FrameLayout content;
     private LinearLayout tabs, waiting;
@@ -193,7 +193,7 @@ public final class MainActivity extends Activity {
             connect.busy(false);
             connect.say("", false);
             connected = true;
-            panels = new Panel[]{new ScreenPanel(this, s), new FilesPanel(this, s), new StatusPanel(this, s)};
+            panels = new Panel[]{new ScreenPanel(this, s), new FilesPanel(this, s), new StatusPanel(this, s), new ToolsPanel(this, s)};
             tab = 0;
             render();
             if (started) panels[tab].open();
@@ -211,6 +211,8 @@ public final class MainActivity extends Activity {
         stopSearch();
         if (connected && !leaving) panels[tab].shut();
         String cut = connected ? ((FilesPanel) panels[1]).ended() : null;
+        if (cut != null) why = why == null ? cut : why + "\n\n" + cut;
+        cut = connected ? ((ToolsPanel) panels[3]).ended() : null;
         if (cut != null) why = why == null ? cut : why + "\n\n" + cut;
         session.end();
         session = null;
@@ -331,7 +333,8 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (panels != null) ((FilesPanel) panels[1]).picked(request, result == RESULT_OK ? data : null);
+        if (panels != null && request >= ToolsPanel.EXPORT) ((ToolsPanel) panels[3]).picked(request, result == RESULT_OK ? data : null);
+        else if (panels != null) ((FilesPanel) panels[1]).picked(request, result == RESULT_OK ? data : null);
         else if (result == RESULT_OK && data != null) FilesPanel.orphan(this, request, data);
     }
 }

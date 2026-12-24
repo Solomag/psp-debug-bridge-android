@@ -7,11 +7,16 @@ Control a PSP from an Android phone. The app talks to the [PSP Debug Bridge](htt
 - **Screen**: the PSP's picture live, with on-screen buttons and a stick; full screen sideways. When the connection breaks, the PSP lets the buttons go.
 - **Files**: look through the Memory Stick, download, upload, make folders, delete (always asks first).
 - **Status**: battery, free space, what runs now, versions; screenshot, the plugin's log, the last crash; start a game, restart, turn off.
+- **Tools** (plugin 2.10):
+  - *Saves*: copies of saved games on the phone, with history; compare with the PSP and put a copy back (the save as it was is copied first). Export everything as a ZIP.
+  - *Plugins*: ARK's `PLUGINS.TXT`: switch, install a `.prx`, remove, undo. If the PSP does not reach the menu after a change, pspdb puts the old list back (not when pspdb is off for the menu or the new plugin starts before it; the app says so).
+  - *Memory scan*: find a value in the running game, change or freeze it, add it to the CWCheat / TempAR database.
+  - *Button recording*: record what is pressed on the PSP and play it again.
 
 ## What you need
 
 - Android 10 or newer.
-- A PSP with the pspdb plugin **2.4 or newer**.
+- A PSP with the pspdb plugin **2.4 or newer**; the tools need **2.10**.
 - For Wi-Fi: the phone and the PSP in the same network. For USB: a phone with USB host (OTG) and an OTG adapter.
 
 The app asks for two permissions, both about the network. It connects only to the PSP.
@@ -38,7 +43,11 @@ If it does not connect:
 - Starting a game or restarting closes what runs on the PSP. The app asks first. The PSP answers again in up to a minute. Some games leave no memory for Wi-Fi, and then it does not answer until you leave the game.
 - “Start” works for ISO/CSO files and homebrew, not for PS1 and PlayStation Store games. That is the plugin's limit.
 - In the background the app gives the connection up, because the PSP serves one client. A running transfer goes on, but Android may stop it if you stay away for long: keep the app open during large files.
-- A file that is replaced on the PSP is overwritten at once. If the transfer breaks, the old one is gone; the app says so.
+- A file that is replaced on the PSP with “Upload” is overwritten at once. If the transfer breaks, the old one is gone; the app says so.
+- Put a save back, or change plugins, with the PSP in its menu and leave it on until the app says it is done. If a restore is cut off, “Saves” offers to repair it; the save from before stays on the phone.
+- Copies of saves and earlier plugin lists live in the app's own storage and **go away when the app is uninstalled**. Use “Export ZIP” to keep the saves; the ZIP unpacks into the `saves` folder of the PC tool.
+- A memory scan sends the game's whole memory to the phone: about 20–50 MB, a couple of minutes over Wi-Fi, seconds over USB.
+- The profiler of the PC tool is not in the app: it needs the program's symbol file.
 
 ## Building
 

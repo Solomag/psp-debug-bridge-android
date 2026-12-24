@@ -18,6 +18,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import io.github.solomag.pspdb.proto.PspClient;
 import io.github.solomag.pspdb.proto.PspException;
+import io.github.solomag.pspdb.proto.ToolException;
 import java.util.function.Consumer;
 
 /** Small pieces every screen uses. */
@@ -147,7 +148,48 @@ final class Ui {
         if (atEnd) s.post(() -> s.scrollTo(0, t.getHeight()));
     }
 
+    private static String tool(Context c, ToolException e, boolean usb) {
+        int id;
+        switch (e.code) {
+            case OLD_PLUGIN: id = R.string.t_old; break;
+            case NOT_XMB: id = R.string.t_not_xmb; break;
+            case PATH_TOO_LONG: id = R.string.e_path; break;
+            case BAD_NAME: id = R.string.t_bad_name; break;
+            case NOT_FOUND: id = R.string.e_no_file; break;
+            case CANCELLED: id = R.string.e_cancelled; break;
+            case LOCAL_IO: id = R.string.e_local; break;
+            case PSP_FILE: id = R.string.t_psp_file; break;
+            case SAVE_DAMAGED: id = R.string.t_save_damaged; break;
+            case SAVE_CHANGED: id = R.string.t_save_changed; break;
+            case SAVE_NOT_SENT: id = R.string.t_save_not_sent; break;
+            case RESTORE_CUT: id = R.string.t_restore_cut; break;
+            case VERIFY: id = R.string.t_verify; break;
+            case PLUGIN_PENDING: id = R.string.t_pending; break;
+            case PLUGIN_LIST_NOT_WRITTEN: id = R.string.t_list_not_written; break;
+            case PLUGIN_NOT_PRX: id = R.string.t_not_prx; break;
+            case PLUGIN_DUPLICATE: id = R.string.t_duplicate; break;
+            case PLUGIN_OURS: id = R.string.t_ours; break;
+            case PLUGIN_NO_PSPDB: id = R.string.t_no_pspdb; break;
+            case PLUGIN_NO_PREVIOUS: id = R.string.t_no_previous; break;
+            case PLUGIN_BAD_PATH: id = R.string.t_bad_path; break;
+            case SCAN_VALUE: id = R.string.t_value; break;
+            case SCAN_REFUSED: id = R.string.t_memory; break;
+            case SCAN_NO_MEMORY: id = R.string.t_no_memory; break;
+            case SCAN_NOT_FROZEN: id = R.string.t_not_frozen; break;
+            case SCAN_FROZEN_FULL: id = R.string.t_frozen_full; break;
+            case CHEAT_NO_GAME: id = R.string.t_no_game; break;
+            case CHEAT_BACKUP: id = R.string.t_cheat_backup; break;
+            case MACRO_BUSY: id = R.string.t_macro_busy; break;
+            case MACRO_EMPTY: id = R.string.t_macro_empty; break;
+            case MACRO_TOO_LONG: id = R.string.t_macro_long; break;
+            default: id = R.string.t_macro_bad; break;
+        }
+        String text = c.getString(id, e.arg);
+        return e.getCause() == null ? text : text + "\n\n" + explain(c, e.getCause(), usb);
+    }
+
     static String explain(Context c, Throwable e, boolean usb) {
+        if (e instanceof ToolException) return tool(c, (ToolException) e, usb);
         if (!(e instanceof PspException)) return c.getString(R.string.e_other, String.valueOf(e.getMessage()));
         PspException p = (PspException) e;
         switch (p.kind) {

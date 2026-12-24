@@ -146,4 +146,170 @@
     <string name="e_usb_open">PSP на кабеле, но открыть её не удалось. Отключите кабель и подключите снова.</string>
     <string name="e_usb_silent">PSP на кабеле, но не отвечает. Отключите кабель и подключите снова.</string>
     <string name="e_usb_lost">Связь по USB прервалась. Проверьте кабель.</string>
+
+    <string name="tab_tools">Ещё</string>
+    <string name="saves">Сохранения</string>
+    <string name="plugins">Плагины</string>
+    <string name="scan">Поиск в памяти</string>
+    <string name="recording">Запись нажатий</string>
+    <string name="saves_about">Копии сохранений на телефоне с историей. Сравнить и вернуть обратно.</string>
+    <string name="plugins_about">Список плагинов ARK: включить, установить, убрать и вернуть назад, если PSP перестанет загружаться.</string>
+    <string name="scan_about">Найти значение в запущенной игре: изменить, заморозить, сохранить как чит-код.</string>
+    <string name="recording_about">Записать нажатия на PSP и повторить их.</string>
+    <string name="back_to_tools">Назад к списку</string>
+    <string name="later">Позже</string>
+    <string name="press_refresh">Нажмите «Обновить», чтобы прочитать список заново.</string>
+    <string name="backup_all">Копия всех</string>
+    <string name="export_zip">Выгрузить ZIP</string>
+    <string name="repair">Починить прерванное восстановление</string>
+    <string name="no_copies">Копий на телефоне нет</string>
+    <string name="copies">Копий: %1$d, последняя от %2$s</string>
+    <string name="on_phone">Копия на телефоне</string>
+    <string name="only_on_phone">Только на телефоне, на PSP нет</string>
+    <string name="no_saves">Сохранений нет.</string>
+    <string name="restore_was_cut">Восстановление оборвалось. Нажмите «Починить», чтобы привести сохранение в порядок.</string>
+    <string name="back_up">Скопировать на телефон</string>
+    <string name="versions_of_save">Копии</string>
+    <string name="backed_up">Скопировано</string>
+    <string name="backup_same">С последней копии не менялось</string>
+    <string name="backup_all_done">Новых копий: %1$d. Без изменений: %2$d.</string>
+    <string name="why_before_restore">как было перед восстановлением</string>
+    <string name="why_interrupted">осталось от прерванного восстановления</string>
+    <string name="compare">Сравнить с PSP</string>
+    <string name="restore">Восстановить</string>
+    <string name="diff_new">новый на PSP: %1$s</string>
+    <string name="diff_gone">нет на PSP: %1$s</string>
+    <string name="diff_changed">изменён: %1$s</string>
+    <string name="diff_none">Сохранение на PSP такое же, как эта копия.</string>
+    <string name="restore_q">Записать эту копию на PSP?</string>
+    <string name="restore_text">%1$s станет таким, каким было %2$s. Сначала нынешнее сохранение скопируется на телефон. PSP должна быть в меню (XMB), без экрана «USB-подключение». Не выключайте её, пока идёт запись.</string>
+    <string name="restore_ark">Это папка прошивки ARK, а не игры. С неподходящей копией ARK может не запуститься.</string>
+    <string name="restored">Восстановлено</string>
+    <string name="restore_same">На PSP уже ровно эта версия</string>
+    <string name="cut_restore">Восстановление оборвалось. Подключитесь снова и откройте «Ещё» → «Сохранения»: если есть кнопка «Починить», нажмите её, затем восстановите копию ещё раз. Прежнее сохранение, если оно было, скопировано на телефон.</string>
+    <string name="repaired_back">%1$s: прежнее сохранение вернулось на место</string>
+    <string name="repaired_removed">%1$s: остатки удалены</string>
+    <string name="repaired_nothing">Чинить нечего.</string>
+    <string name="nothing_to_export">Копий на телефоне пока нет</string>
+    <string name="exported">Выгружено</string>
+    <string name="install">Установить</string>
+    <string name="history">История</string>
+    <string name="undo_change">Отменить изменение</string>
+    <string name="keep_change">Оставить как есть</string>
+    <string name="plugin_on">включён · %1$s</string>
+    <string name="plugin_off">выключен · %1$s</string>
+    <string name="plugins_none">Список пуст.</string>
+    <string name="plugins_failed">С последним изменением PSP не загрузилась, плагин вернул прежний список. Если каких-то плагинов сейчас нет, перезагрузите PSP ещё раз.</string>
+    <string name="plugins_trying">PSP проверяет последнее изменение: подождите около 20 секунд в меню и обновите. Если меню работает, а плагинов нет, PSP не смогла вернуть прежний список (карта переполнена?): освободите место и нажмите «Отменить изменение», а не «Оставить».</string>
+    <string name="plugins_armed">Последнее изменение проверится при следующей загрузке PSP.</string>
+    <string name="plugins_no_guard">Этот плагин не откатывает изменение, с которым PSP не загружается. Обновите pspdb на PSP до 2.10.</string>
+    <string name="switch_on">Включить</string>
+    <string name="switch_off">Выключить</string>
+    <string name="remove_line">Убрать из списка</string>
+    <string name="remove_file">Убрать и удалить файл</string>
+    <string name="remove_line_text">Файл останется на карте.</string>
+    <string name="remove_file_text">Копия файла останется на телефоне.</string>
+    <string name="off_ours">Это сам pspdb. После перезагрузки телефон и ПК не достучатся до PSP, пока вы не включите его на самой PSP.</string>
+    <string name="plugins_writing">Записывается список плагинов…</string>
+    <string name="plugins_done">Готово. Изменение заработает после перезагрузки.</string>
+    <string name="advice_no_guard">Если PSP не загрузится, удерживайте R при включении (меню восстановления) и выключите плагин.</string>
+    <string name="advice_pspdb_off">pspdb не включён для меню и не сможет откатить это изменение. Если PSP не загрузится, удерживайте R при включении.</string>
+    <string name="advice_before">Запускается раньше pspdb, поэтому откат его не прикрывает: %1$s. Если PSP не загрузится, удерживайте R при включении.</string>
+    <string name="advice_covered">Если PSP не дойдёт до меню, выключите и включите её: pspdb вернёт прежний список.</string>
+    <string name="undo_text">На PSP вернётся список, который был до последнего изменения.</string>
+    <string name="history_text">Этот список с телефона запишется на PSP.</string>
+    <string name="put_back">Вернуть</string>
+    <string name="keep_text">Плагин перестанет следить за этим изменением и не откатит его, если PSP не загрузится.</string>
+    <string name="history_none">Прежних списков пока нет</string>
+    <string name="plugins_missing">Включены, но их нет на карте:\n%1$s</string>
+    <string name="cut_plugins">Изменение плагинов оборвалось. Подключитесь снова и проверьте «Ещё» → «Плагины» до перезагрузки PSP.</string>
+    <string name="install_where">Где запускать %1$s?</string>
+    <string name="install_nowhere">Выберите хотя бы одно место</string>
+    <string name="place_vsh">Меню PSP (XMB)</string>
+    <string name="place_game">Игры</string>
+    <string name="place_umd">Игры с UMD</string>
+    <string name="place_homebrew">Homebrew</string>
+    <string name="place_pops">Игры PS1</string>
+    <string name="scan_value">Значение</string>
+    <string name="scan_first">Искать</string>
+    <string name="scan_new">Заново</string>
+    <string name="scan_next">Отсеять</string>
+    <string name="scan_undo">Назад</string>
+    <string name="frozen">Заморозка</string>
+    <string name="scan_how">Запустите игру, впишите значение, которое видите (или оставьте пустым), и нажмите «Искать». Измените его в игре и отсеивайте, пока не останется несколько адресов.</string>
+    <string name="scan_found">Найдено: %1$d</string>
+    <string name="scan_found_more">Найдено: %1$d, показаны первые %2$d</string>
+    <string name="write_value">Записать значение</string>
+    <string name="freeze">Заморозить</string>
+    <string name="add_cheat">Добавить как чит-код</string>
+    <string name="copy_address">Скопировать адрес</string>
+    <string name="frozen_done">Заморожено</string>
+    <string name="written">Записано</string>
+    <string name="cheat_name">Название кода</string>
+    <string name="cheat_which">В какую базу?</string>
+    <string name="no_cheat_db">На карте нет базы читов. Искали:\n%1$s</string>
+    <string name="cheat_added">Добавлено. CWCheat прочтёт базу при запуске игры.</string>
+    <string name="cut_cheat">Добавление кода оборвалось. База на карте либо прежняя, либо новая: проверьте, есть ли в ней код.</string>
+    <string name="frozen_none">Ничего не заморожено.</string>
+    <string name="unfreeze_title">Нажмите, чтобы разморозить</string>
+    <string name="unfreeze_all">Разморозить все</string>
+    <string name="unfrozen">Разморожено</string>
+    <string name="record">Записать</string>
+    <string name="stop_save">Стоп и сохранить</string>
+    <string name="stop">Стоп</string>
+    <string name="is_recording">Идёт запись. Играйте на PSP, потом нажмите «Стоп и сохранить».</string>
+    <string name="is_playing">PSP повторяет запись.</string>
+    <string name="record_how">Нажмите «Записать» и играйте на самой PSP. Нажмите на сохранённую запись, чтобы повторить её.</string>
+    <string name="seconds">%1$.1f с</string>
+    <string name="replay">Повторить на PSP</string>
+    <string name="show_text">Показать текстом</string>
+    <string name="rename">Переименовать</string>
+    <string name="new_name">Новое имя</string>
+    <string name="t_old">Плагин на PSP для этого слишком старый. Обновите до 2.10 или новее.</string>
+    <string name="t_not_xmb">Для этого PSP должна быть в меню (XMB).</string>
+    <string name="t_bad_name">Имя файла, которое телефон не может сохранить: %1$s</string>
+    <string name="t_psp_file">PSP отказала: %1$s</string>
+    <string name="t_save_damaged">Копия на телефоне повреждена: %1$s</string>
+    <string name="t_save_changed">%1$s менялось на PSP, пока читалось. Попробуйте ещё раз.</string>
+    <string name="t_save_not_sent">Сохранение на PSP осталось прежним (%1$s).</string>
+    <string name="t_restore_cut">Восстановление %1$s прервалось. Если есть кнопка «Починить», нажмите её, затем восстановите копию ещё раз. Прежнее сохранение, если оно было, есть на телефоне.</string>
+    <string name="t_verify">Записанное не совпадает: %1$s</string>
+    <string name="t_pending">PSP ещё проверяет предыдущее изменение. Подождите в меню и повторите.</string>
+    <string name="t_list_not_written">Список плагинов мог не записаться. Проверьте его до перезагрузки PSP.</string>
+    <string name="t_not_prx">Это не плагин PSP (.prx): %1$s</string>
+    <string name="t_duplicate">Плагин с таким именем уже есть в другом месте: %1$s</string>
+    <string name="t_ours">Сам pspdb так не меняется.</string>
+    <string name="t_no_pspdb">В том списке pspdb выключен для меню: после этого телефон не достучался бы до PSP.</string>
+    <string name="t_no_previous">Прежнего списка на PSP нет.</string>
+    <string name="t_bad_path">ARK не сможет использовать такое имя: %1$s</string>
+    <string name="t_value">Это не значение такого типа: %1$s</string>
+    <string name="t_memory">PSP не отдала или не приняла эту память (%1$s). Игра ещё запущена?</string>
+    <string name="t_not_frozen">%1$s не заморожен</string>
+    <string name="t_frozen_full">Заморозить можно не больше 16 значений.</string>
+    <string name="t_no_game">Игра не запущена: непонятно, для какой игры код.</string>
+    <string name="t_cheat_backup">Резервная копия базы намного короче самой базы: %1$s. Проверьте обе на ПК.</string>
+    <string name="t_macro_busy">PSP уже записывает или повторяет. Сначала остановите.</string>
+    <string name="t_macro_empty">Запись пустая.</string>
+    <string name="t_macro_long">Запись слишком длинная.</string>
+    <string name="t_macro_bad">Строка %1$s в записи непонятна.</string>
+    <string-array name="scan_types">
+        <item>8 бит</item>
+        <item>16 бит</item>
+        <item>32 бита</item>
+        <item>дробное</item>
+    </string-array>
+    <string-array name="scan_ops">
+        <item>равно</item>
+        <item>не равно</item>
+        <item>больше</item>
+        <item>меньше</item>
+        <item>изменилось</item>
+        <item>не изменилось</item>
+        <item>выросло</item>
+        <item>уменьшилось</item>
+    </string-array>
+    <string name="t_no_memory">На телефоне не хватило памяти. Начните поиск заново.</string>
+    <string name="keep_trying_text">Если в меню сейчас нет плагинов, с этим списком PSP может зависнуть: «Оставить» снимет защиту. Лучше нажмите «Отменить изменение».</string>
+    <string name="keep_failed_text">Пометка об отменённом изменении будет убрана. Список останется как есть.</string>
+    <string name="plugins_held_again">Если перед этим каких-то плагинов не было, они вернутся после ещё одной перезагрузки.</string>
 </resources>

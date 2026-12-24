@@ -103,7 +103,12 @@ public class UsbStreamTest {
             assertArrayEquals(data, out.toByteArray());
         }
         // a request of exactly 64 bytes: 20 + a path of 44
-        c.list("ms0:/" + "x".repeat(39));
+        try {
+            c.list("ms0:/" + "x".repeat(39));
+            fail();
+        } catch (PspException e) {
+            assertEquals(PspClient.NO_SUCH_FILE, e.code);          // no such folder, and the link stays
+        }
         c.close();
         assertTrue(dev.closed);
     }

@@ -251,6 +251,31 @@ public final class PspClient {
         });
     }
 
+    /** A reply whose status means something to the caller. */
+    public static final class Reply {
+        public final int status;
+        public final byte[] data;
+
+        Reply(int status, byte[] data) {
+            this.status = status;
+            this.data = data;
+        }
+    }
+
+    /** Sends one command, never repeated; only busy, USB storage and protected flash are thrown. */
+    public Reply request(int cmd, int a, int b, int c, byte[] extra) throws IOException {
+        return guarded(() -> {
+            Link l = ready();
+            l.setReadTimeout(SLOW_MS);
+            sendRequest(l, cmd, a, b, c, extra);
+            int status = readHead(l);
+            ByteArrayOutputStream out = new ByteArrayOutputStream(replyLen > 0 ? Math.min(replyLen, MAX_REPLY) : 1024);
+            readPayload(l, out, MAX_REPLY);
+            if (status == ERR_BUSY || status == ERR_STORAGE || status == ERR_PROTECTED) check(status);
+            return new Reply(status, out.toByteArray());
+        });
+    }
+
     // ---------------------------------------------------------------- commands
 
     public Frame shot(boolean half) throws IOException {
