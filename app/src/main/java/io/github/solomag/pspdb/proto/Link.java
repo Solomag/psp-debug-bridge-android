@@ -14,6 +14,12 @@ public interface Link {
     /** The PSP drops a client that is silent for this long; 0 = never. */
     int idleLimitMs();
 
+    /** An upload goes in pieces of this size, each acknowledged by the PSP. */
+    int putWindow();
+
+    /** How much of an upload may be on the way without an acknowledgement. */
+    int putAhead();
+
     /** Makes a blocked call fail soon. Any thread. */
     void abort();
 

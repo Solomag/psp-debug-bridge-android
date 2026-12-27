@@ -92,6 +92,14 @@ public final class TcpLink implements Link {
         return 25_000;      // the PSP's own limit is 30 s
     }
 
+    @Override public int putWindow() {
+        return 4096;
+    }
+
+    @Override public int putAhead() {
+        return 12288;
+    }
+
     @Override public void abort() {
         closeQuietly(socket);
     }

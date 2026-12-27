@@ -33,9 +33,6 @@ public final class PspClient {
     /** The plugin also has 1, a cold reset: left out, it is suspected of corrupting the PSP's settings. */
     public static final int REBOOT_XMB = 0, REBOOT_OFF = 2;
 
-    /** An upload goes in windows the PSP acknowledges, with this much on the way at most. */
-    static final int PUT_WINDOW = 4096, PUT_INFLIGHT = 12288;
-
     private static final int QUICK_MS = 12_000;     // commands answered at once
     /** The plugin waits up to 35 s for another command to end before it says BUSY; the Memory Stick may be slow. */
     private static final int SLOW_MS = 40_000;
@@ -419,7 +416,8 @@ public final class PspClient {
             // connecting again may have taken seconds, and a request sent now would empty the file
             if (!progress.on(0, size)) throw new PspException(PspException.Kind.CANCELLED, "cancelled");
             state.asked = true;
-            sendRequest(l, CMD_PUTFILE, p.length, (int) size, PUT_WINDOW, p);
+            int window = l.putWindow(), ahead = l.putAhead();
+            sendRequest(l, CMD_PUTFILE, p.length, (int) size, window, p);
             int status = readHead(l);
             if (status != PUT_ACK) {
                 if (status < 0) state.asked = false;
@@ -427,11 +425,11 @@ public final class PspClient {
                 throw new PspException(PspException.Kind.LINK_LOST, "unexpected answer to put");
             }
             state.emptied = true;
-            byte[] buf = new byte[PUT_WINDOW];
+            byte[] buf = new byte[window];
             long sent = 0, acked = 0;
             while (acked < size) {
-                while (sent < size && sent - acked < PUT_INFLIGHT) {
-                    int n = (int) Math.min(PUT_WINDOW, size - sent);
+                while (sent < size && sent - acked < ahead) {
+                    int n = (int) Math.min(window, size - sent);
                     readLocal(in, buf, n);
                     l.send(buf, 0, n);
                     sent += n;

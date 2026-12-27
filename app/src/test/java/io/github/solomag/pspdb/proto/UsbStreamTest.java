@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.Random;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.Test;
 
 /** The same commands over a fake USB device that checks the 64-byte rule. */
@@ -23,6 +24,8 @@ public class UsbStreamTest {
         final LinkedBlockingQueue<byte[]> toPhone = new LinkedBlockingQueue<>();
         final PipedInputStream fromPhone = new PipedInputStream(1 << 20);
         final PipedOutputStream feed = new PipedOutputStream(fromPhone);
+        /** Answers the phone has not taken yet: the PSP receives nothing while it waits to get rid of one. */
+        final AtomicInteger untaken = new AtomicInteger();
         byte[] stale = new byte[0];
         boolean answersReset = true;
         volatile boolean closed;
@@ -45,11 +48,11 @@ public class UsbStreamTest {
                 try {
                     psp.session(fromPhone, new OutputStream() {
                         @Override public void write(int b) {
-                            toPhone.add(new byte[]{(byte) b});
+                            answer(new byte[]{(byte) b});
                         }
 
                         @Override public void write(byte[] b, int off, int len) {
-                            toPhone.add(Arrays.copyOfRange(b, off, off + len));
+                            answer(Arrays.copyOfRange(b, off, off + len));
                         }
                     });
                 } catch (IOException ignored) {
@@ -60,13 +63,22 @@ public class UsbStreamTest {
             t.start();
         }
 
+        private void answer(byte[] d) {
+            untaken.incrementAndGet();
+            toPhone.add(d);
+        }
+
         @Override public void write(byte[] data, int off, int len) throws IOException {
             assertTrue(len > 0);
+            // a real transfer would hang here: the PSP waits for the phone to read, the phone for the PSP
+            if (untaken.get() > 0) throw new PspException(PspException.Kind.LINK_LOST, "written before the answer was read");
             unfinished.write(data, off, len);
             if (len % 64 != 0) {
                 feed.write(unfinished.toByteArray());
                 feed.flush();
                 unfinished.reset();
+                // time for the PSP to answer, so that writing ahead is always caught
+                if (len > 1000) sleep(5);
             }
         }
 
@@ -75,8 +87,17 @@ public class UsbStreamTest {
             try {
                 byte[] d = toPhone.poll(timeoutMs, TimeUnit.MILLISECONDS);
                 if (d == null) return -1;
+                untaken.updateAndGet(n -> Math.max(0, n - 1));      // the acks of a new session are not counted
                 System.arraycopy(d, 0, buf, 0, d.length);
                 return d.length;
+            } catch (InterruptedException e) {
+                throw new IOException(e);
+            }
+        }
+
+        private static void sleep(int ms) throws IOException {
+            try {
+                Thread.sleep(ms);
             } catch (InterruptedException e) {
                 throw new IOException(e);
             }
@@ -94,7 +115,7 @@ public class UsbStreamTest {
         c.connect();
         assertEquals("77%", c.info().get("battery"));
         assertEquals(240, c.shot(true).width);
-        for (int size : new int[]{0, 1, 63, 64, 65, 4096, 100_000}) {
+        for (int size : new int[]{0, 1, 63, 64, 65, 4096, 65_535, 65_536, 131_070, 300_000}) {
             byte[] data = new byte[size];
             new Random(size).nextBytes(data);
             c.put("ms0:/f", new ByteArrayInputStream(data), size, (d, t) -> true, new PspClient.Upload());

@@ -110,6 +110,19 @@ public final class UsbStream implements Link {
         return 0;
     }
 
+    /** Not a multiple of 64, so that each piece ends the PSP's read by itself. */
+    @Override public int putWindow() {
+        return 65535;
+    }
+
+    /**
+     * One piece at a time: the PSP takes no data while its acknowledgement waits to be read, and nothing reads
+     * here while a write runs, so writing ahead would stop both sides.
+     */
+    @Override public int putAhead() {
+        return 65535;
+    }
+
     @Override public void abort() {
         aborted = true;
     }
