@@ -154,8 +154,11 @@ final class Session {
                 });
             }
             if (pad.takeHome()) client.home();
-            int pressed = sendPad();
-            if (pressed != 0 && frameMs > SLOW_FRAME_MS && pad.awaitRelease(pressed)) sendPad();
+            int fresh = sendPad();
+            while (fresh != 0 && frameMs > SLOW_FRAME_MS && pad.awaitRelease(fresh)) {
+                int more = sendPad();           // another finger may have come down meanwhile
+                fresh = fresh & pad.sent() | more;
+            }
             long t = System.nanoTime();
             if (t < nextShot) {
                 thread.schedule(() -> step(turn, half, live), 50, TimeUnit.MILLISECONDS);

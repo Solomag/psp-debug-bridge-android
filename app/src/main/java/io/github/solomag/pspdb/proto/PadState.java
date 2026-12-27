@@ -77,6 +77,11 @@ public final class PadState {
         return h;
     }
 
+    /** The buttons the PSP was last told to hold. */
+    public synchronized int sent() {
+        return sentButtons;
+    }
+
     /** Everything let go, e.g. after a break: the PSP has released by itself. */
     public synchronized void reset() {
         mask = latched = dropped = stick = sentButtons = sentStick = 0;

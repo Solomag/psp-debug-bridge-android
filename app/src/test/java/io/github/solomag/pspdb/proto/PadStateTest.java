@@ -115,6 +115,26 @@ public class PadStateTest {
         assertEquals("still held", -1, sent(1));
     }
 
+    @Test(timeout = 5000) public void theOtherButtonIsStillWaitedFor() throws Exception {
+        p.buttons(PadState.L | PadState.R);
+        assertEquals(PadState.L | PadState.R, sent(0));
+        p.buttons(PadState.R);
+        waited(PadState.L | PadState.R, true);
+        assertEquals(PadState.R, sent(1));
+        assertEquals(PadState.R, p.sent());
+        waited(p.sent(), false);
+    }
+
+    @Test(timeout = 5000) public void letGoAndPressedAgainCountsAsLetGo() throws Exception {
+        p.buttons(PadState.CROSS);
+        sent(0);
+        p.buttons(0);
+        p.buttons(PadState.CROSS);
+        waited(PadState.CROSS, true);
+        assertEquals("the gap", 0, sent(1));
+        assertEquals(PadState.CROSS, sent(2));
+    }
+
     @Test public void resetForgetsEverything() {
         p.buttons(PadState.L);
         p.pressHome();
