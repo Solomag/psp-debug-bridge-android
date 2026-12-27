@@ -67,6 +67,54 @@ public class PadStateTest {
         assertEquals(-1, sent(2));
     }
 
+    private long waited(int pressed, boolean released) throws InterruptedException {
+        long t = System.nanoTime();
+        assertEquals(released, p.awaitRelease(pressed));
+        return (System.nanoTime() - t) / MS;
+    }
+
+    @Test public void onlyNewButtonsArePressed() {
+        p.buttons(PadState.UP);
+        assertEquals(PadState.UP, p.next(0, 100).pressed);
+        p.buttons(PadState.UP | PadState.CROSS);
+        assertEquals(PadState.CROSS, p.next(MS, 100).pressed);
+        assertEquals("a refresh", 0, p.next(600 * MS, 100).pressed);
+        p.buttons(0);
+        assertEquals(0, p.next(700 * MS, 100).pressed);
+    }
+
+    @Test(timeout = 5000) public void aTapEndsWithTheFinger() throws Exception {
+        p.buttons(PadState.CROSS);
+        sent(0);
+        Thread finger = new Thread(() -> {
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException ignored) {
+            }
+            p.buttons(0);
+        });
+        finger.start();
+        long ms = waited(PadState.CROSS, true);
+        assertTrue(ms + " ms", ms >= 150 && ms < 390);
+        assertEquals(0, sent(1));
+        finger.join();
+    }
+
+    @Test(timeout = 5000) public void aTapAlreadyOverLastsLongEnoughToBeSeen() throws Exception {
+        p.buttons(PadState.CROSS);
+        p.buttons(0);
+        assertEquals(PadState.CROSS, sent(0));
+        assertTrue(waited(PadState.CROSS, true) >= PadState.MIN_PRESS_MS);
+        assertEquals(0, sent(1));
+    }
+
+    @Test(timeout = 5000) public void aHeldButtonLetsThePictureGoOn() throws Exception {
+        p.buttons(PadState.CROSS);
+        sent(0);
+        assertTrue(waited(PadState.CROSS, false) >= PadState.TAP_MS);
+        assertEquals("still held", -1, sent(1));
+    }
+
     @Test public void resetForgetsEverything() {
         p.buttons(PadState.L);
         p.pressHome();

@@ -10,11 +10,18 @@ public final class PadState {
             VOL_UP = 0x100000, VOL_DOWN = 0x200000, NOTE = 0x800000;
     private static final int STICK_ON = 1 << 16;
     private static final long REFRESH_NS = 500_000_000L;
+    /** Some games take 0.5 s for a long press, which is not a click any more. */
+    static final int TAP_MS = 400;
+    /** A press the game is sure to see, also at 15 frames a second. */
+    static final int MIN_PRESS_MS = 80;
 
     public static final class Command {
         public final int buttons, holdMs, stick;
+        /** The buttons this command presses that were not held before. */
+        public final int pressed;
 
-        Command(int buttons, int holdMs, int stick) {
+        Command(int buttons, int holdMs, int stick, int pressed) {
+            this.pressed = pressed;
             this.buttons = buttons;
             this.holdMs = holdMs;
             this.stick = stick;
@@ -33,6 +40,22 @@ public final class PadState {
         latched |= now & ~mask;
         dropped |= mask & ~now;
         mask = now;
+        notifyAll();
+    }
+
+    /**
+     * After a press was sent: waits until one of these buttons is let go, so that a tap is not stretched by a slow
+     * picture. False when they are still held after {@link #TAP_MS}: the picture goes on meanwhile.
+     */
+    public synchronized boolean awaitRelease(int pressed) throws InterruptedException {
+        long start = System.nanoTime();
+        while (true) {
+            long ms = (System.nanoTime() - start) / 1_000_000L;
+            boolean up = (mask & pressed) != pressed || (dropped & pressed) != 0;
+            if (up && ms >= MIN_PRESS_MS) return true;
+            if (ms >= TAP_MS) return false;
+            wait(up ? MIN_PRESS_MS - ms : TAP_MS - ms);
+        }
     }
 
     /** x, y from -1 to 1; 0, 0 lets go. */
@@ -58,6 +81,7 @@ public final class PadState {
     public synchronized void reset() {
         mask = latched = dropped = stick = sentButtons = sentStick = 0;
         home = false;
+        notifyAll();
     }
 
     /**
@@ -73,9 +97,10 @@ public final class PadState {
         latched = again;
         dropped = 0;
         if (out == sentButtons && stick == sentStick && !(held && nowNs - sentAt > REFRESH_NS)) return null;
+        int pressed = out & ~sentButtons;
         sentButtons = out;
         sentStick = stick;
         sentAt = nowNs;
-        return new Command(out, held ? (int) Math.max(1500, Math.min(5000, frameMs * 4)) : 0, stick);
+        return new Command(out, held ? (int) Math.max(1500, Math.min(5000, frameMs * 4)) : 0, stick, pressed);
     }
 }

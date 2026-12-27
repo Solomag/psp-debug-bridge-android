@@ -43,6 +43,8 @@ final class Session {
         void broken(IOException error);
     }
 
+    /** A slower picture would make a long press of a tap: the let-go is sent before it. */
+    private static final long SLOW_FRAME_MS = 150;
     private static final long BACK_LIMIT_MS = 180_000, GONE_LIMIT_MS = 30_000;
 
     final String title;
@@ -131,6 +133,15 @@ final class Session {
         }
     }
 
+    /** Tells the PSP what changed on the pad; returns the buttons newly pressed. */
+    private int sendPad() throws IOException {
+        PadState.Command c = pad.next(System.nanoTime(), frameMs);
+        if (c == null) return 0;
+        padHeld = c.holdMs > 0;
+        client.pad(c.buttons, c.holdMs, c.stick);
+        return c.pressed;
+    }
+
     private void step(int turn, boolean half, Live live) {
         if (turn != liveTurn) return;
         try {
@@ -143,11 +154,8 @@ final class Session {
                 });
             }
             if (pad.takeHome()) client.home();
-            PadState.Command c = pad.next(System.nanoTime(), frameMs);
-            if (c != null) {
-                padHeld = c.holdMs > 0;
-                client.pad(c.buttons, c.holdMs, c.stick);
-            }
+            int pressed = sendPad();
+            if (pressed != 0 && frameMs > SLOW_FRAME_MS && pad.awaitRelease(pressed)) sendPad();
             long t = System.nanoTime();
             if (t < nextShot) {
                 thread.schedule(() -> step(turn, half, live), 50, TimeUnit.MILLISECONDS);
@@ -180,6 +188,8 @@ final class Session {
                 if (turn == liveTurn) live.frame(f, shown);
             });
             thread.execute(() -> step(turn, half, live));
+        } catch (InterruptedException x) {
+            Thread.currentThread().interrupt();     // the session ends
         } catch (IOException | RuntimeException x) {
             IOException e = known(x);
             if (!client.isOpen()) {         // a break: nothing may stay pressed, also not after the return
