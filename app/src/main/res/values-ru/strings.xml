@@ -4,7 +4,7 @@
     <string name="psp_buttons">Кнопки и стик PSP</string>
 
     <string name="connect_title">Подключение к PSP</string>
-    <string name="connect_about">На PSP нужен плагин pspdb 2.4 или новее. Телефон и PSP должны быть в одной сети.</string>
+    <string name="connect_about">На PSP нужен плагин pspdb 2.4 или новее. Подключайтесь по Wi-Fi, когда телефон и PSP в одной сети, или по USB-кабелю.</string>
     <string name="address">Адрес PSP</string>
     <string name="connect">Подключиться</string>
     <string name="connecting">Подключаюсь к %1$s…</string>
