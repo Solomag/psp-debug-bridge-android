@@ -204,6 +204,8 @@ final class Ui {
             case NO_ANSWER: return c.getString(usb ? R.string.e_usb_silent : R.string.e_silent);
             case NOT_PSPDB: return c.getString(R.string.e_stranger);
             case OLD_PLUGIN: return c.getString(R.string.e_old);
+            case PASSWORD_NEEDED: return c.getString(R.string.e_password_needed);
+            case PASSWORD_WRONG: return c.getString(R.string.e_password_wrong);
             case LINK_LOST: return c.getString(usb ? R.string.e_usb_lost : R.string.e_lost);
             case TIMEOUT: return c.getString(R.string.e_timeout);
             case CANCELLED: return c.getString(R.string.e_cancelled);

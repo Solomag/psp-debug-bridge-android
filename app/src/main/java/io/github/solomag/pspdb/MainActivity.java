@@ -2,6 +2,7 @@ package io.github.solomag.pspdb;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -15,15 +16,18 @@ import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.io.IOException;
 import io.github.solomag.pspdb.proto.Address;
 import io.github.solomag.pspdb.proto.PspClient;
 import io.github.solomag.pspdb.proto.PspException;
@@ -33,6 +37,9 @@ import io.github.solomag.pspdb.proto.UsbStream;
 /** The only window: the connect screen, or the tabs of a connected PSP. */
 public final class MainActivity extends Activity {
     private static final String PERMISSION = "io.github.solomag.pspdb.USB_PERMISSION";
+    /** Preference key, followed by the address: the word for that PSP. */
+    private static final String PASSWORD = "password ";
+    private AlertDialog passwordDialog;
     private static final int[] TABS = {R.string.tab_screen, R.string.tab_files, R.string.tab_status, R.string.tab_tools};
 
     private FrameLayout content;
@@ -138,6 +145,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         unregisterReceiver(usbEvents);
+        if (passwordDialog != null) passwordDialog.dismiss();
         stopSearch();
         if (panels != null) {           // their progress dialogs must not outlive the window
             ((FilesPanel) panels[1]).ended();
@@ -152,7 +160,28 @@ public final class MainActivity extends Activity {
 
     void connectWifi(Address a) {
         PhoneNet net = new PhoneNet(getApplicationContext());
-        start(new Session(a.toString(), false, () -> TcpLink.connect(net, a, 5000)), () -> connect.remember(a.toString()));
+        String word = getPreferences(MODE_PRIVATE).getString(PASSWORD + a, "");
+        start(new Session(a.toString(), false, () -> TcpLink.connect(net, a, 5000), word), () -> connect.remember(a.toString()), a);
+    }
+
+    /** The PSP has password= in its pspdb.ini: ask for the word, keep it for this address, connect again. */
+    private void askPassword(Address a, boolean wrong) {
+        if (passwordDialog != null) passwordDialog.dismiss();
+        EditText word = new EditText(this);
+        word.setSingleLine();
+        word.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        word.setHint(R.string.password_hint);
+        FrameLayout box = new FrameLayout(this);
+        int pad = Ui.dp(this, 20);
+        box.setPadding(pad, Ui.dp(this, 8), pad, 0);
+        box.addView(word);
+        passwordDialog = new AlertDialog.Builder(this).setTitle(R.string.password_title)
+                .setMessage(wrong ? R.string.e_password_wrong : R.string.password_about).setView(box)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.connect, (d, w) -> {
+                    getPreferences(MODE_PRIVATE).edit().putString(PASSWORD + a, word.getText().toString()).apply();
+                    if (session == null) connectWifi(a);
+                }).show();
     }
 
     void connectUsb() {
@@ -171,7 +200,7 @@ public final class MainActivity extends Activity {
             return;
         }
         UsbManager m = usb;
-        start(new Session("USB", true, () -> new UsbStream(UsbPipe.open(m), usbSession = usbSession + 1 & 0x7FFF)), () -> { });
+        start(new Session("USB", true, () -> new UsbStream(UsbPipe.open(m), usbSession = usbSession + 1 & 0x7FFF)), () -> { }, null);
     }
 
     boolean isCurrent(Session s) {
@@ -182,7 +211,7 @@ public final class MainActivity extends Activity {
         return getPackageManager().hasSystemFeature(PackageManager.FEATURE_USB_HOST);
     }
 
-    private void start(Session s, Runnable ok) {
+    private void start(Session s, Runnable ok, Address wifi) {
         if (session != null) return;
         session = s;
         s.setVisible(started);
@@ -202,7 +231,17 @@ public final class MainActivity extends Activity {
             tab = 0;
             render();
             if (started) panels[tab].open();
-        }, e -> disconnect(Ui.explain(this, e, s.usb)));
+        }, e -> failed(s, e, wifi));
+        s.onLocked = e -> failed(s, e, wifi);
+    }
+
+    /** The connection could not be made, or the PSP's password changed under it. */
+    private void failed(Session s, IOException e, Address wifi) {
+        if (s != session) return;
+        PspException.Kind k = e instanceof PspException ? ((PspException) e).kind : null;
+        boolean word = wifi != null && (k == PspException.Kind.PASSWORD_NEEDED || k == PspException.Kind.PASSWORD_WRONG);
+        disconnect(Ui.explain(this, e, s.usb));
+        if (word && !isFinishing() && !isDestroyed()) askPassword(wifi, k == PspException.Kind.PASSWORD_WRONG);
     }
 
     private void stopSearch() {

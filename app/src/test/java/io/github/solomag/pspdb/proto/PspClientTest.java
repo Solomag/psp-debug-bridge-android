@@ -155,6 +155,30 @@ public class PspClientTest {
         assertEquals("nothing broke the connection", 1, psp.accepted);
     }
 
+    @Test public void aPasswordIsProvedNotSent() throws IOException {
+        psp.password = "open sesame";
+        psp.greeting = FakePsp.GREETING + " auth=1";
+        fails(PspException.Kind.PASSWORD_NEEDED, c::connect);
+        c.setPassword("guess");
+        fails(PspException.Kind.PASSWORD_WRONG, c::connect);
+        assertTrue(psp.log.toString(), !psp.log.toString().contains("11"));
+        c.setPassword("open sesame");
+        c.connect();
+        assertEquals("77%", c.info().get("battery"));
+        c.breakLink();                       // a new connection logs in again by itself
+        assertEquals("77%", c.info().get("battery"));
+    }
+
+    @Test public void aPasswordNobodyAsksForDoesNoHarm() throws IOException {
+        c.setPassword("left over");
+        c.connect();                         // no password= on the PSP
+        assertEquals("77%", c.info().get("battery"));
+        c.close();
+        psp.old = true;                      // a plugin before 2.13 does not know the command
+        c.connect();
+        assertEquals("77%", c.info().get("battery"));
+    }
+
     @Test public void aFolderThatStopsHalfwayIsARefusal() throws IOException {
         c.connect();
         psp.listFails = 0x80010005;
@@ -337,6 +361,11 @@ public class PspClientTest {
     @Test public void findsByScan() {
         List<String> self = List.of("127.0.0.1");
         assertTrue(Discovery.scan(Net.DEFAULT, self, psp.address().port, 1000, 500, () -> false).get(0).greeting.startsWith("PSP Debug Bridge"));
+        psp.password = "word";              // a PSP that asks for a password is found all the same
+        psp.greeting = FakePsp.GREETING + " auth=1";
+        assertTrue(Discovery.scan(Net.DEFAULT, self, psp.address().port, 1000, 500, () -> false).get(0).greeting.endsWith("auth=1"));
+        psp.password = "";
+        psp.greeting = FakePsp.GREETING;
         psp.mute = true;
         assertNull(Discovery.scan(Net.DEFAULT, self, psp.address().port, 1000, 500, () -> false).get(0).greeting);
         assertEquals(0, Discovery.scan(Net.DEFAULT, self, psp.address().port, 1000, 500, () -> true).size());

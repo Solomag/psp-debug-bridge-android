@@ -66,9 +66,14 @@ final class Session {
     private float fps;
 
     Session(String title, boolean usb, PspClient.Connector connector) {
+        this(title, usb, connector, "");
+    }
+
+    Session(String title, boolean usb, PspClient.Connector connector, String password) {
         this.title = title;
         this.usb = usb;
         client = new PspClient(connector);
+        client.setPassword(password);
         thread.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
     }
 
@@ -202,8 +207,23 @@ final class Session {
             post(() -> {
                 if (turn == liveTurn) live.broken(e);
             });
+            if (locked(e)) return;          // trying the same word again changes nothing
             thread.schedule(() -> step(turn, half, live), 1, TimeUnit.SECONDS);
         }
+    }
+
+    /** Set by the window: the PSP now asks for a password, or for another one (its ini changed). */
+    volatile Fail onLocked;
+
+    private boolean locked(IOException e) {
+        if (!(e instanceof PspException)) return false;
+        PspException.Kind k = ((PspException) e).kind;
+        if (k != PspException.Kind.PASSWORD_NEEDED && k != PspException.Kind.PASSWORD_WRONG) return false;
+        post(() -> {
+            Fail f = onLocked;
+            if (f != null && !ended) f.on(e);
+        });
+        return true;
     }
 
     /** After an unexpected failure the stream may be out of step. */
@@ -252,6 +272,7 @@ final class Session {
         }
         client.close();
         if (ended) return;
+        if (locked(why)) return;
         if (ms > BACK_LIMIT_MS) {
             IOException last = why != null ? why : new PspException(PspException.Kind.UNREACHABLE, "not back");
             post(() -> fail.on(last));

@@ -128,6 +128,11 @@
     <string name="e_silent">The PSP accepted the connection and is silent. It serves one client at a time: close pspdb on the PC or on another phone.</string>
     <string name="e_stranger">Something else answers at this address, not the pspdb plugin.</string>
     <string name="e_old">The plugin on the PSP is too old. Update it to 2.4 or newer.</string>
+    <string name="e_password_needed">This PSP asks for a password.</string>
+    <string name="e_password_wrong">The PSP did not accept this password.</string>
+    <string name="password_title">Password of the PSP</string>
+    <string name="password_about">The word after password= in pspdb.ini on the PSP. The phone keeps it for this address.</string>
+    <string name="password_hint">Password</string>
     <string name="e_lost">The connection to the PSP was lost.</string>
     <string name="e_timeout">The PSP did not answer in time.</string>
     <string name="e_cancelled">Cancelled.</string>

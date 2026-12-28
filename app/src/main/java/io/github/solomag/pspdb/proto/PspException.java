@@ -9,6 +9,8 @@ public final class PspException extends IOException {
         /** The port is open but nobody answers: the plugin serves one client at a time. */
         NO_ANSWER,
         NOT_PSPDB, OLD_PLUGIN, LINK_LOST, TIMEOUT, CANCELLED,
+        /** password= in the PSP's pspdb.ini: none was given, or not that one. */
+        PASSWORD_NEEDED, PASSWORD_WRONG,
         /** Refusals of the plugin; the link stays usable. */
         BUSY, STORAGE, PROTECTED, REMOTE, PATH_TOO_LONG,
         /** The PSP ended a file early: it could not read its card. The link stays usable. */

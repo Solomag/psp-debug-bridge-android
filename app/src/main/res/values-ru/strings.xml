@@ -127,6 +127,11 @@
     <string name="e_silent">PSP приняла соединение и молчит. Она обслуживает одного клиента: закройте pspdb на ПК или другом телефоне.</string>
     <string name="e_stranger">По этому адресу отвечает не плагин pspdb, а что-то другое.</string>
     <string name="e_old">Плагин на PSP слишком старый. Обновите его до 2.4 или новее.</string>
+    <string name="e_password_needed">Эта PSP просит пароль.</string>
+    <string name="e_password_wrong">PSP не приняла этот пароль.</string>
+    <string name="password_title">Пароль PSP</string>
+    <string name="password_about">Слово после password= в pspdb.ini на PSP. Телефон запомнит его для этого адреса.</string>
+    <string name="password_hint">Пароль</string>
     <string name="e_lost">Связь с PSP прервалась.</string>
     <string name="e_timeout">PSP не ответила вовремя.</string>
     <string name="e_cancelled">Отменено.</string>

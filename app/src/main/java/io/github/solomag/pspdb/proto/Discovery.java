@@ -120,6 +120,8 @@ public final class Discovery {
                 } catch (PspException e) {
                     if (e.kind == PspException.Kind.NO_ANSWER) found.add(new Found(h, null));
                     else if (e.kind == PspException.Kind.OLD_PLUGIN) found.add(new Found(h, e.getMessage()));
+                    // a PSP all the same: its password is asked for at the connection
+                    else if (e.kind == PspException.Kind.PASSWORD_NEEDED) found.add(new Found(h, c.greeting()));
                 } catch (IOException ignored) {
                     // not a PSP
                 } finally {

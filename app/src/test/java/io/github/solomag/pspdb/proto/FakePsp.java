@@ -46,6 +46,7 @@ final class FakePsp implements Closeable {
     volatile boolean deadDone;      // and the request that hits it is done before that
     volatile boolean dead;
     volatile boolean old;           // a plugin without RENAME, HASH, SWAP
+    volatile String password = "";  // password= of the ini; the greeting must say auth=1 with it
     volatile String mode = "xmb";
     volatile String game = "";
     static final int BASE = MemScan.RAM_BASE;
@@ -113,6 +114,8 @@ final class FakePsp implements Closeable {
                 rawOut.write(b, off, len);
             }
         };
+        boolean authed = password.isEmpty();
+        byte[] nonce = null;
         while (true) {
             ByteBuffer q = ByteBuffer.wrap(take(in, 20)).order(ByteOrder.LITTLE_ENDIAN);
             if (q.getInt() != PspClient.REQ_MAGIC) return;
@@ -120,6 +123,45 @@ final class FakePsp implements Closeable {
             if (mute) {
                 while (in.read() >= 0) { }      // until the client gives up
                 return;
+            }
+            if (cmd == 48 && !old) {
+                log.add("48 " + a);
+                if (a == 0) {
+                    if (password.isEmpty()) {
+                        resp(out, 1, 0);
+                        continue;
+                    }
+                    nonce = new byte[16];
+                    new java.security.SecureRandom().nextBytes(nonce);
+                    resp(out, 0, 16);
+                    out.write(nonce);
+                    continue;
+                }
+                byte[] got = take(in, b);
+                if (password.isEmpty()) {
+                    resp(out, 1, 0);
+                    continue;
+                }
+                byte[] want;
+                try {
+                    javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA1");
+                    mac.init(new javax.crypto.spec.SecretKeySpec(password.getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
+                    want = nonce == null ? null : mac.doFinal(nonce);
+                } catch (java.security.GeneralSecurityException e) {
+                    throw new IOException(e);
+                }
+                nonce = null;
+                if (!java.util.Arrays.equals(got, want)) {
+                    resp(out, -23, 0);
+                    return;
+                }
+                authed = true;
+                resp(out, 0, 0);
+                continue;
+            }
+            if (!authed && cmd != 1) {
+                resp(out, -23, 0);          // these tests send nothing with a payload before the login
+                continue;
             }
             boolean hasPath = cmd == 6 || cmd == 7 || cmd == 8 || cmd == 9 || cmd == 10 || cmd == 13 || cmd == 46;
             if (hasPath && (a <= 0 || a >= 200)) return;

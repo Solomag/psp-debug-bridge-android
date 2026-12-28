@@ -8,12 +8,15 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 /**
  * The plugin's commands. One thread; only {@link #abort} may come from another.
@@ -29,7 +32,9 @@ public final class PspClient {
     static final int LIST_ERRORS = 1;
     static final int CMD_PING = 1, CMD_SHOT = 2, CMD_HOME = 4, CMD_GETFILE = 6, CMD_PUTFILE = 7, CMD_DELETE = 8,
             CMD_LIST = 9, CMD_MKDIR = 10, CMD_INFO = 11, CMD_REBOOT = 12, CMD_RUN = 13, CMD_PAD = 17;
-    static final int ERR_BUSY = -20, ERR_STORAGE = -21, ERR_PROTECTED = -22, PUT_ACK = -31;
+    static final int ERR_BUSY = -20, ERR_STORAGE = -21, ERR_PROTECTED = -22, ERR_AUTH = -23, PUT_ACK = -31;
+    /** 2.13, Wi-Fi: a = 0 asks for 16 bytes, a = 1 answers with HMAC-SHA1(password, those bytes). */
+    static final int CMD_AUTH = 48, AUTH_HELLO = 0, AUTH_PROOF = 1, AUTH_NONCE = 16;
     public static final int NO_SUCH_FILE = 0x80010002;
     /** GET of a file of 2 GB or more: its size does not fit the reply. */
     public static final int FILE_TOO_BIG = 0x8001001B;
@@ -71,6 +76,7 @@ public final class PspClient {
     private volatile boolean aborted;
     private long lastIo;
     private String greeting = "";
+    private volatile String password = "";
     /** How long a fresh connection waits for its first answer. */
     int helloMs = 8000;
 
@@ -97,9 +103,54 @@ public final class PspClient {
                 throw e;
             }
             checkGreeting(text);
+            lastIo = System.nanoTime();
+            login(text);
             greeting = text;
         } catch (IOException e) {
             close();
+            throw e;
+        }
+    }
+
+    /** The word for a PSP with password= in its pspdb.ini; used at the next connection. */
+    public void setPassword(String word) {
+        password = word == null ? "" : trim(word);
+    }
+
+    /** As the PSP reads its ini: the spaces and tabs around the word do not count. */
+    static String trim(String word) {
+        int a = 0, b = word.length();
+        while (a < b && (word.charAt(a) == ' ' || word.charAt(a) == '\t')) a++;
+        while (b > a && (word.charAt(b - 1) == ' ' || word.charAt(b - 1) == '\t')) b--;
+        return word.substring(a, b);
+    }
+
+    /** Proves that we know the PSP's password; the word itself is not sent. */
+    private void login(String text) throws IOException {
+        String word = password;
+        if (word.isEmpty()) {
+            if (text.contains(" auth=1")) {
+                greeting = text;        // who it is, for the search
+                throw new PspException(PspException.Kind.PASSWORD_NEEDED, "");
+            }
+            return;
+        }
+        Reply hello = request(CMD_AUTH, AUTH_HELLO, 0, 0, null);
+        // 1: the PSP asks for none; -1: a plugin before 2.13
+        if (hello.status != 0 || hello.data.length != AUTH_NONCE) return;
+        byte[] proof;
+        try {
+            Mac mac = Mac.getInstance("HmacSHA1");
+            mac.init(new SecretKeySpec(word.getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
+            proof = mac.doFinal(hello.data);
+        } catch (GeneralSecurityException e) {
+            throw new PspException(PspException.Kind.PASSWORD_WRONG, "no HMAC-SHA1 on this phone", e);
+        }
+        try {
+            if (request(CMD_AUTH, AUTH_PROOF, proof.length, 0, proof).status < 0)
+                throw new PspException(PspException.Kind.PASSWORD_WRONG, "");
+        } catch (PspException e) {
+            if (e.kind == PspException.Kind.PASSWORD_NEEDED) throw new PspException(PspException.Kind.PASSWORD_WRONG, "", e);
             throw e;
         }
     }
@@ -232,7 +283,8 @@ public final class PspClient {
         if (status >= 0) return;
         PspException.Kind k = status == ERR_BUSY ? PspException.Kind.BUSY
                 : status == ERR_STORAGE ? PspException.Kind.STORAGE
-                : status == ERR_PROTECTED ? PspException.Kind.PROTECTED : PspException.Kind.REMOTE;
+                : status == ERR_PROTECTED ? PspException.Kind.PROTECTED
+                : status == ERR_AUTH ? PspException.Kind.PASSWORD_NEEDED : PspException.Kind.REMOTE;
         throw new PspException(k, String.format(Locale.ROOT, "0x%08X", status), status, null);
     }
 
@@ -298,7 +350,7 @@ public final class PspClient {
             int status = readHead(l);
             ByteArrayOutputStream out = new ByteArrayOutputStream(replyLen > 0 ? Math.min(replyLen, MAX_REPLY) : 1024);
             readPayload(l, out, MAX_REPLY);
-            if (status == ERR_BUSY || status == ERR_STORAGE || status == ERR_PROTECTED) check(status);
+            if (status == ERR_BUSY || status == ERR_STORAGE || status == ERR_PROTECTED || status == ERR_AUTH) check(status);
             return new Reply(status, out.toByteArray());
         });
     }
