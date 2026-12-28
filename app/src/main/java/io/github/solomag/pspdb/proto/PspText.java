@@ -49,6 +49,13 @@ public final class PspText {
         return dir.endsWith("/") ? dir + name : dir + "/" + name;
     }
 
+    /** Where a new file for dir/name is received before it replaces the old one. */
+    public static String uploadName(String dir, String name) {
+        String tmp = child(dir, name) + ".pspdb-new";
+        if (tmp.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= PspClient.PATH_MAX) return tmp;
+        return child(dir, "~pspdb.new");
+    }
+
     /** A name FAT takes, made from any name; "" when nothing is left. */
     public static String safeName(String name) {
         return name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").replaceAll("[. ]+$", "").trim();

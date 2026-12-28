@@ -138,6 +138,11 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         unregisterReceiver(usbEvents);
+        stopSearch();
+        if (panels != null) {           // their progress dialogs must not outlive the window
+            ((FilesPanel) panels[1]).ended();
+            ((ToolsPanel) panels[3]).ended();
+        }
         if (session != null) session.end();
         session = null;
         super.onDestroy();

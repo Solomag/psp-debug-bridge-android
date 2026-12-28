@@ -193,7 +193,7 @@ final class Session {
             thread.execute(() -> step(turn, half, live));
         } catch (InterruptedException x) {
             Thread.currentThread().interrupt();     // the session ends
-        } catch (IOException | RuntimeException x) {
+        } catch (IOException | RuntimeException | OutOfMemoryError x) {
             IOException e = known(x);
             if (!client.isOpen()) {         // a break: nothing may stay pressed, also not after the return
                 padHeld = false;

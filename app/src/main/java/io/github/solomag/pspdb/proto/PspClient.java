@@ -27,6 +27,8 @@ public final class PspClient {
             CMD_LIST = 9, CMD_MKDIR = 10, CMD_INFO = 11, CMD_REBOOT = 12, CMD_RUN = 13, CMD_PAD = 17;
     static final int ERR_BUSY = -20, ERR_STORAGE = -21, ERR_PROTECTED = -22, PUT_ACK = -31;
     public static final int NO_SUCH_FILE = 0x80010002;
+    /** GET of a file of 2 GB or more: its size does not fit the reply. */
+    public static final int FILE_TOO_BIG = 0x8001001B;
     /** CMD_PATH_MAX of the plugin less the final zero; a longer path makes it drop the client. */
     static final int PATH_MAX = 199;
 
@@ -37,7 +39,7 @@ public final class PspClient {
     /** The plugin waits up to 35 s for another command to end before it says BUSY; the Memory Stick may be slow. */
     private static final int SLOW_MS = 40_000;
     private static final int MAX_REPLY = 8 << 20;   // listings, pictures, texts; never more
-    private static final Pattern VERSION = Pattern.compile("PSP Debug Bridge (\\d+)\\.(\\d+)\\S*");
+    private static final Pattern VERSION = Pattern.compile("PSP Debug Bridge (\\d+)\\.(\\d+)(?:\\.(\\d+))?\\S*");
 
     public interface Connector {
         Link open() throws IOException;
@@ -54,6 +56,8 @@ public final class PspClient {
         public volatile boolean asked;
         /** The PSP confirmed that it has opened, and so emptied, the target. */
         public volatile boolean emptied;
+        /** All of the file went out: a failure after that leaves open whether the PSP has it. */
+        public volatile boolean sent;
     }
 
     private final Connector connector;
@@ -105,6 +109,24 @@ public final class PspClient {
         int major = Integer.parseInt(m.group(1)), minor = Integer.parseInt(m.group(2));
         // 2.4: uploads with acknowledgements
         if (major < 2 || major == 2 && minor < 4) throw new PspException(PspException.Kind.OLD_PLUGIN, m.group(1) + "." + m.group(2));
+    }
+
+    /** Whether the version in a ping line is this one or newer. */
+    static boolean atLeast(String greeting, int major, int minor, int patch) {
+        Matcher m = VERSION.matcher(greeting);
+        if (!m.find()) return false;
+        int a = Integer.parseInt(m.group(1)), b = Integer.parseInt(m.group(2));
+        int p = m.group(3) == null ? 0 : Integer.parseInt(m.group(3));
+        return a != major ? a > major : b != minor ? b > minor : p >= patch;
+    }
+
+    /**
+     * Whether a failed upload leaves the file it was to replace (2.12.2: received under another name, swapped
+     * in when whole). Older plugins empty the target at once. Connects first if need be.
+     */
+    public boolean keepsOldFile() throws IOException {
+        ready();
+        return atLeast(greeting, 2, 12, 2);
     }
 
     /** The ping line of the last connect. */
@@ -361,6 +383,11 @@ public final class PspClient {
             sendRequest(l, CMD_GETFILE, p.length, 0, 0, p);
             int status = readHead(l);
             if (status < 0) {
+                if (replyLen == CHUNKED) {
+                    // a plugin before 2.12.2 sends a file of 2 GB or more under its cut size: the rest is not read
+                    close();
+                    throw new PspException(PspException.Kind.REMOTE, "file too big", FILE_TOO_BIG, null);
+                }
                 readPayload(l, new ByteArrayOutputStream(), MAX_REPLY);
                 check(status);
             }
@@ -404,8 +431,8 @@ public final class PspClient {
     }
 
     /**
-     * Uploads exactly size bytes of in, replacing the file. The PSP empties the target before the first byte:
-     * after a failure {@code state} tells whether that has happened.
+     * Uploads exactly size bytes of in, replacing the file. A plugin before 2.12.2 empties the target before the
+     * first byte ({@link #keepsOldFile}): after a failure {@code state} tells how far it got.
      */
     public void put(String path, InputStream in, long size, Progress progress, Upload state) throws IOException {
         byte[] p = path(path);
@@ -433,6 +460,7 @@ public final class PspClient {
                     readLocal(in, buf, n);
                     l.send(buf, 0, n);
                     sent += n;
+                    if (sent == size) state.sent = true;
                 }
                 if (readHead(l) != PUT_ACK || replyLen <= acked || replyLen > sent)
                     throw new PspException(PspException.Kind.LINK_LOST, "upload out of step");

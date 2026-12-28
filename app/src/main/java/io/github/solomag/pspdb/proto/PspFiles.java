@@ -213,6 +213,40 @@ public final class PspFiles {
         c.delete(tmp);
     }
 
+    /**
+     * Puts the uploaded tmp (size bytes) in place of path, in the same folder. False when the plugin can
+     * neither rename nor copy: nothing has changed then.
+     */
+    public boolean takeOver(String tmp, String path, long size) throws IOException {
+        if (supported()) {
+            rename(tmp, path, true);
+            return true;
+        }
+        int st;
+        try {
+            st = copy(tmp, path);
+        } catch (PspException e) {
+            if (e.isRefusal()) throw e;
+            c.close();                              // sent, no answer: the size below tells
+            pause();
+            st = 0;
+        }
+        if (st == -1) {                             // no COPY; it did not read the names either
+            c.close();
+            return false;
+        }
+        if (st < 0) throw failed("replace " + path, st);
+        DirEntry now = null;
+        for (DirEntry e : listing(folder(path)).values()) if (!e.dir && e.name.equalsIgnoreCase(base(path))) now = e;
+        if (now == null || now.size != size) throw new ToolException(ToolException.Code.VERIFY, path);
+        try {
+            c.delete(tmp);
+        } catch (IOException ignored) {
+            // the file is in place; the spare copy does no harm
+        }
+        return true;
+    }
+
     void mkdirs(String path) throws IOException {
         int colon = path.indexOf(":/");
         String at = path.substring(0, colon + 1);

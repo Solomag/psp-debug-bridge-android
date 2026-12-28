@@ -369,4 +369,34 @@ public class PspClientTest {
         assertEquals("a_b", PspText.safeName("a/b. "));
         assertEquals(Map.of("a", "1", "b", "x=y"), PspText.keyValues("a=1\nb=x=y\n=z\n"));
     }
+
+    @Test public void tooBigFileFromAnOldPlugin() throws Exception {
+        psp.files.put("ms0:/big.iso", new byte[1]);
+        psp.huge = true;
+        PspClient c = psp.client();
+        try {
+            c.get("ms0:/big.iso", new ByteArrayOutputStream(), (d, t) -> true);
+            fail();
+        } catch (PspException e) {
+            assertEquals(PspException.Kind.REMOTE, e.kind);
+            assertEquals(PspClient.FILE_TOO_BIG, e.code);
+        }
+        psp.huge = false;
+        assertEquals(1, c.get("ms0:/big.iso", new ByteArrayOutputStream(), (d, t) -> true));
+        c.close();
+    }
+
+    @Test public void versionsCompare() {
+        assertTrue(PspClient.atLeast("PSP Debug Bridge 2.12.2 link=wifi", 2, 12, 2));
+        assertTrue(PspClient.atLeast("PSP Debug Bridge 2.13 link=wifi", 2, 12, 2));
+        assertTrue(PspClient.atLeast("PSP Debug Bridge 3.0.0", 2, 12, 2));
+        assertFalse(PspClient.atLeast("PSP Debug Bridge 2.12.1 link=wifi", 2, 12, 2));
+        assertFalse(PspClient.atLeast("PSP Debug Bridge 2.12 link=wifi", 2, 12, 2));
+        assertFalse(PspClient.atLeast("PSP Debug Bridge 2.9.5", 2, 12, 2));
+    }
+
+    @Test public void uploadNameFitsThePath() {
+        assertEquals("ms0:/a.bin.pspdb-new", PspText.uploadName("ms0:/", "a.bin"));
+        assertEquals("ms0:/ISO/~pspdb.new", PspText.uploadName("ms0:/ISO", new String(new char[190]).replace('\0', 'n')));
+    }
 }

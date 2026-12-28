@@ -313,4 +313,10 @@
     <string name="keep_trying_text">If plugins are missing in the menu now, this list may hang the PSP: keeping it removes the protection. Use “Undo last change” instead.</string>
     <string name="keep_failed_text">The note about the change that was taken back is removed. The list stays as it is.</string>
     <string name="plugins_held_again">If plugins were missing before this, one more restart brings them back.</string>
+    <string name="old_kept">The old %1$s is kept on the PSP.</string>
+    <string name="replace_unknown">It is not known whether %1$s was replaced. The PSP has either the old file or the whole new one.</string>
+    <string name="temp_kept">The upload is on the PSP as %1$s. %2$s may be old, incomplete or missing.</string>
+    <string name="cut_upload_kept">The upload was cut off. The old %1$s stays on the PSP unless the whole new file had arrived.</string>
+    <string name="e_too_big">The file is too large (2 GB or more).</string>
+    <string name="t_game_changed">Another program is running on the PSP now: this scan is not of it. Start a new scan.</string>
 </resources>

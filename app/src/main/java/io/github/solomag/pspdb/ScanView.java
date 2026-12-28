@@ -131,6 +131,7 @@ final class ScanView implements ToolsPanel.Tool {
     }
 
     private void actions(MemScan.Hit h) {
+        if (scan == null) return;
         int width = scan.type.width;
         MemScan.Type t = scan.type;
         List<Integer> what = new ArrayList<>();
@@ -146,16 +147,28 @@ final class ScanView implements ToolsPanel.Tool {
                 return;
             }
             String now = MemScan.typed(h.raw, t);
+            MemScan from = scan;
             ask(w, now, typed -> {
-                if (w == R.string.add_cheat) cheat(h, typed, width, t);
+                if (w == R.string.add_cheat) cheat(from, h, typed, width, t);
                 else tools.job(w, false, 0, (c, busy) -> {
                     long bits = MemScan.bits(typed[0], t);
+                    from.sameGame(c);
                     if (w == R.string.freeze) MemScan.freeze(c, h.address, bits, width);
                     else MemScan.poke(c, h.address, bits, width);
                     return null;
                 }, x -> Ui.toast(host, host.getString(w == R.string.freeze ? R.string.frozen_done : R.string.written)), null);
             });
         });
+    }
+
+    /** The scan is of something that no longer runs: nothing may be written from it. */
+    void gameChanged() {
+        new AlertDialog.Builder(host).setTitle(R.string.failed).setMessage(R.string.t_game_changed)
+                .setPositiveButton(R.string.scan_new, (d, w) -> {
+                    scan = before = null;
+                    state();
+                })
+                .setNegativeButton(R.string.cancel, null).show();
     }
 
     private interface Typed {
@@ -181,8 +194,11 @@ final class ScanView implements ToolsPanel.Tool {
                 .setNegativeButton(R.string.cancel, null).show();
     }
 
-    private void cheat(MemScan.Hit h, String[] typed, int width, MemScan.Type t) {
-        tools.job(R.string.add_cheat, false, 0, (c, busy) -> new Cheats(new PspFiles(c)).databases(), dbs -> {
+    private void cheat(MemScan from, MemScan.Hit h, String[] typed, int width, MemScan.Type t) {
+        tools.job(R.string.add_cheat, false, 0, (c, busy) -> {
+            from.sameGame(c);
+            return new Cheats(new PspFiles(c)).databases();
+        }, dbs -> {
             if (dbs.isEmpty()) {
                 tools.tell(R.string.add_cheat, host.getString(R.string.no_cheat_db, String.join("\n", Cheats.DATABASES)));
                 return;
@@ -191,6 +207,7 @@ final class ScanView implements ToolsPanel.Tool {
             new AlertDialog.Builder(host).setTitle(R.string.cheat_which).setItems(names, (d, i) ->
                     tools.job(R.string.add_cheat, false, R.string.cut_cheat, (c, busy) -> {
                         long bits = MemScan.bits(typed[0], t);
+                        from.sameGame(c);
                         new Cheats(new PspFiles(c)).add(names[i], h.address, bits, width, typed[1]);
                         return null;
                     }, x -> Ui.toast(host, host.getString(R.string.cheat_added)), null))

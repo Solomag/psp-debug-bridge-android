@@ -304,6 +304,30 @@ public class ToolsTest {
 
     // ---------------------------------------------------------------- scan, cheats, recording
 
+    @Test public void scanOfAnotherGameIsRefused() throws Exception {
+        psp.mode = "game";
+        psp.game = "ULUS10041";
+        MemScan s = MemScan.start(client, MemScan.Type.U8, null, null);
+        s.sameGame(client);
+        psp.game = "UCUS98633";
+        fails(ToolException.Code.SCAN_GAME_CHANGED, () -> s.sameGame(client));
+        fails(ToolException.Code.SCAN_GAME_CHANGED, () -> s.refine(client, MemScan.Op.SAME, null, null));
+        psp.game = "ULUS10041";
+        psp.mode = "xmb";
+        fails(ToolException.Code.SCAN_GAME_CHANGED, () -> s.sameGame(client));
+    }
+
+    @Test public void uploadTakesOverTheOldFile() throws Exception {
+        for (boolean old : new boolean[]{false, true}) {       // by RENAME, else by COPY
+            psp.old = old;
+            file("ms0:/a.bin", "old");
+            file("ms0:/a.bin.pspdb-new", "newer");
+            assertTrue(new PspFiles(client).takeOver("ms0:/a.bin.pspdb-new", "ms0:/a.bin", 5));
+            assertArrayEquals(bytes("newer"), psp.files.get("ms0:/a.bin"));
+            assertNull(psp.files.get("ms0:/a.bin.pspdb-new"));
+        }
+    }
+
     private void put32(int off, int v) {
         for (int i = 0; i < 4; i++) psp.ram[off + i] = (byte) (v >>> 8 * i);
     }

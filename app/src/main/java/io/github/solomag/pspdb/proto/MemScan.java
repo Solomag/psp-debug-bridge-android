@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -55,14 +56,23 @@ public final class MemScan {
     public final int count;
     /** What ran when the scan started. */
     public final String game;
+    private final String mode;
 
-    private MemScan(Type type, int start, byte[] memory, BitSet found, String game) {
+    private MemScan(Type type, int start, byte[] memory, BitSet found, String game, String mode) {
         this.type = type;
         this.start = start;
         this.memory = memory;
         this.found = found;
         this.count = found == null ? memory.length / type.width : found.cardinality();
         this.game = game;
+        this.mode = mode;
+    }
+
+    /** The found addresses mean something only while what was scanned still runs. */
+    public void sameGame(PspClient c) throws IOException {
+        Map<String, String> now = c.info();
+        if (!game.equals(now.getOrDefault("game", "")) || !mode.equals(now.getOrDefault("mode", "")))
+            throw new ToolException(SCAN_GAME_CHANGED);
     }
 
     // ---------------------------------------------------------------- the PSP
@@ -98,7 +108,7 @@ public final class MemScan {
     public static MemScan start(PspClient c, Type type, String value, Progress progress) throws IOException {
         double[] want = value == null || value.isEmpty() ? null : textValue(value, type);
         int[] user = userMemory(c);
-        String game = c.info().getOrDefault("game", "");
+        Map<String, String> info = c.info();
         int length = user[1] - user[1] % type.width;
         if (length <= 0 || length > 64 << 20) throw new ToolException(SCAN_REFUSED, "range");
         byte[] memory = new byte[length];
@@ -112,7 +122,7 @@ public final class MemScan {
                 if (want[1] > 0 ? x - want[0] >= -want[1] && x - want[0] <= want[1] : x == want[0]) found.set(i);
             }
         }
-        return new MemScan(type, user[0], memory, found, game);
+        return new MemScan(type, user[0], memory, found, info.getOrDefault("game", ""), info.getOrDefault("mode", ""));
     }
 
     /** The parts to read again when little is left, as {offset, length}; null: read all. */
@@ -140,6 +150,7 @@ public final class MemScan {
         if (needs && !given) throw new ToolException(SCAN_VALUE);
         boolean takes = needs || op == Op.UP || op == Op.DOWN;
         double[] v = given && takes ? textValue(value, type) : null;
+        sameGame(c);
         List<int[]> pages = pages();
         byte[] now;
         if (pages == null) {
@@ -172,7 +183,7 @@ public final class MemScan {
             }
             if (ok) keep.set(i);
         }
-        return new MemScan(type, start, now, keep, game);
+        return new MemScan(type, start, now, keep, game, mode);
     }
 
     /** The first n found, with the values as they are now. */

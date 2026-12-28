@@ -35,6 +35,7 @@ final class FakePsp implements Closeable {
     volatile int dropUploadAt = -1; // close the connection after receiving this much of a file
     volatile boolean mute;          // accept, never answer
     volatile boolean writeFails;    // the card is full
+    volatile boolean huge;          // every GET is of a file over 2 GB, as before 2.12.2
     volatile int grown;             // a file being written: this many bytes come beyond the size told
     volatile int format;            // of the picture
     volatile int accepted;
@@ -154,6 +155,11 @@ final class FakePsp implements Closeable {
                     byte[] f = files.get(path);
                     if (f == null) {
                         resp(out, PspClient.NO_SUCH_FILE, 0);
+                        break;
+                    }
+                    if (huge) {
+                        resp(out, 0x90000000, -1);
+                        chunks(out, new byte[4096], 1024);
                         break;
                     }
                     resp(out, f.length, -1);

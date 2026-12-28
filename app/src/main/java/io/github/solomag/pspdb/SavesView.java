@@ -14,9 +14,12 @@ import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** Saves copied to the phone with their history, compared and put back. */
 final class SavesView implements ToolsPanel.Tool {
@@ -25,6 +28,9 @@ final class SavesView implements ToolsPanel.Tool {
     private final ToolsPanel.Screen screen;
     private final TextView repair;
     private Saves.Listing listing;
+    /** The copies on the phone, read off the main thread. */
+    private Map<String, List<Saves.Version>> copiesOf = new LinkedHashMap<>();
+    private int turn;
 
     private final class Watch implements Saves.Watch {
         private final ToolsPanel.Busy busy;
@@ -75,22 +81,37 @@ final class SavesView implements ToolsPanel.Tool {
         }, this::render);
     }
 
+    /** Every copy has a manifest to read: on the connection's thread, where the copies do not change meanwhile. */
     private void render() {
-        Saves local = local();
+        int mine = ++turn;
+        Saves.Listing now = listing;
+        tools.session.run(c -> {
+            Saves local = local();
+            Map<String, List<Saves.Version>> out = new LinkedHashMap<>();
+            if (now != null) for (Saves.Entry e : now.saves) out.put(e.name, local.versions(e.name));
+            for (String name : local.stored()) if (!out.containsKey(name)) out.put(name, local.versions(name));
+            return out;
+        }, found -> {
+            if (mine == turn) show(found);
+        }, e -> Ui.error(host, e, tools.session.usb));
+    }
+
+    private void show(Map<String, List<Saves.Version>> found) {
+        copiesOf = found;
         List<ToolsPanel.Item> items = new ArrayList<>();
         List<String> onPsp = new ArrayList<>();
         if (listing != null)
             for (Saves.Entry e : listing.saves) {
                 onPsp.add(e.name.toUpperCase(Locale.ROOT));
-                List<Saves.Version> versions = local.versions(e.name);
+                List<Saves.Version> versions = of(e.name);
                 String copies = versions.isEmpty() ? host.getString(R.string.no_copies)
                         : host.getString(R.string.copies, versions.size(), PspFiles.stampText(versions.get(versions.size() - 1).stamp));
                 items.add(new ToolsPanel.Item(e.title.isEmpty() ? e.name : e.title,
                         (e.title.isEmpty() ? "" : e.name + " · ") + Ui.size(host, e.size) + "\n" + copies, () -> actions(e.name, true)));
             }
-        for (String name : local.stored()) {
-            if (onPsp.contains(name.toUpperCase(Locale.ROOT))) continue;
-            List<Saves.Version> versions = local.versions(name);
+        for (String name : found.keySet()) {
+            List<Saves.Version> versions = of(name);
+            if (versions.isEmpty() || onPsp.contains(name.toUpperCase(Locale.ROOT))) continue;
             Saves.Version last = versions.get(versions.size() - 1);
             items.add(new ToolsPanel.Item(last.title.isEmpty() ? name : last.title,
                     name + "\n" + host.getString(listing == null ? R.string.on_phone : R.string.only_on_phone), () -> actions(name, false)));
@@ -101,10 +122,14 @@ final class SavesView implements ToolsPanel.Tool {
         screen.note(cut ? host.getString(R.string.restore_was_cut) : items.isEmpty() ? host.getString(R.string.no_saves) : "", cut);
     }
 
+    private List<Saves.Version> of(String save) {
+        return copiesOf.getOrDefault(save, Collections.emptyList());
+    }
+
     private void actions(String save, boolean onPsp) {
         List<Integer> what = new ArrayList<>();
         if (onPsp) what.add(R.string.back_up);
-        if (!local().versions(save).isEmpty()) what.add(R.string.versions_of_save);
+        if (!of(save).isEmpty()) what.add(R.string.versions_of_save);
         tools.menu(save, what, w -> {
             if (w == R.string.back_up) backup(save);
             else versions(save);
@@ -155,7 +180,7 @@ final class SavesView implements ToolsPanel.Tool {
     }
 
     private void versions(String save) {
-        List<Saves.Version> all = local().versions(save);
+        List<Saves.Version> all = of(save);
         String[] names = new String[all.size()];
         for (int i = 0; i < names.length; i++) {
             Saves.Version v = all.get(names.length - 1 - i);        // newest first
@@ -202,10 +227,13 @@ final class SavesView implements ToolsPanel.Tool {
     }
 
     private void export() {
-        if (local().stored().isEmpty()) {
-            Ui.toast(host, host.getString(R.string.nothing_to_export));
-            return;
-        }
+        tools.session.run(c -> local().stored().isEmpty(), none -> {
+            if (none) Ui.toast(host, host.getString(R.string.nothing_to_export));
+            else pickExport();
+        }, e -> Ui.error(host, e, tools.session.usb));
+    }
+
+    private void pickExport() {
         String name = "pspdb-saves-" + new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date()) + ".zip";
         tools.pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").putExtra(Intent.EXTRA_TITLE, name), ToolsPanel.EXPORT);
     }

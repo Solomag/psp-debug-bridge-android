@@ -23,6 +23,7 @@ import android.widget.TextView;
 import io.github.solomag.pspdb.proto.DirEntry;
 import io.github.solomag.pspdb.proto.PspClient;
 import io.github.solomag.pspdb.proto.PspException;
+import io.github.solomag.pspdb.proto.PspFiles;
 import io.github.solomag.pspdb.proto.PspText;
 import java.io.File;
 import java.io.FileInputStream;
@@ -221,6 +222,8 @@ final class FilesPanel implements Panel {
         new AlertDialog.Builder(host).setTitle(e.name).setItems(names, (d, i) -> {
             int w = what.get(i);
             if (w == R.string.run) Launch.run(host, path);
+            else if (w == R.string.download && e.size > Integer.MAX_VALUE)      // not to be asked for at all
+                Ui.error(host, new PspException(PspException.Kind.REMOTE, "", PspClient.FILE_TOO_BIG, null), session.usb);
             else if (w == R.string.download) pickDownload(path, e.name);
             else delete(path, e.dir);
         }).setNegativeButton(R.string.cancel, null).show();
@@ -517,19 +520,13 @@ final class FilesPanel implements Panel {
         ContentResolver r = host.getContentResolver();
         File cache = new File(host.getCacheDir(), "upload");
         String[] current = {""};
-        int[] trace = {0};              // the message about what the failure left on the PSP
+        String[] trace = {null};        // what the failure left on the PSP
         session.run(c -> {
             for (Source s : files) {
                 current[0] = s.name;
                 p.file(s.name);
-                p.cut = R.string.cut_upload;
-                PspClient.Upload state = new PspClient.Upload();
-                String path = PspText.child(to, s.name);
                 try {
-                    send(c, r, s, path, cache, p, state);
-                } catch (IOException | RuntimeException e) {
-                    trace[0] = cleanUp(c, to, s, state);
-                    throw e;
+                    replace(c, r, to, s, cache, p, trace);
                 } finally {
                     cache.delete();
                 }
@@ -542,13 +539,75 @@ final class FilesPanel implements Panel {
         }, e -> {
             p.close();
             String text = current[0] + "\n\n" + Ui.explain(host, real(p, e), session.usb);
-            if (trace[0] != 0) text += "\n\n" + host.getString(trace[0], current[0]);
+            if (trace[0] != null) text += "\n\n" + trace[0];
             new AlertDialog.Builder(host).setTitle(R.string.failed).setMessage(text).setPositiveButton(R.string.ok, null).show();
             load(dir);
         });
     }
 
-    /** Removes what a failed upload left; returns the message about it, 0 for none. */
+    /** One file to the PSP; the one it replaces stays until the new one is whole there. */
+    private void replace(PspClient c, ContentResolver r, String to, Source s, File cache, Progress p, String[] trace) throws IOException {
+        boolean keeps = c.keepsOldFile();
+        // an older plugin empties the target at once: the new file goes under another name first
+        String temp = s.old != null && !keeps ? PspText.uploadName(to, s.name) : null;
+        p.cut = s.old != null ? R.string.cut_upload_kept : R.string.cut_upload;
+        long size = send(c, r, to, s, temp, keeps, cache, p, trace);
+        if (temp == null) return;
+        boolean done;
+        try {
+            done = new PspFiles(c).takeOver(temp, PspText.child(to, s.name), size);
+        } catch (IOException | RuntimeException e) {
+            trace[0] = host.getString(R.string.temp_kept, temp.substring(temp.lastIndexOf('/') + 1), s.name);
+            throw e;
+        }
+        if (done) return;
+        try {
+            c.delete(temp);
+        } catch (IOException ignored) {
+            // the upload below is what matters
+        }
+        p.cut = R.string.cut_upload;        // neither rename nor copy: only writing over the old file is left
+        send(c, r, to, s, null, false, cache, p, trace);
+    }
+
+    /** Sends to temp, or to the file itself when temp is null; returns the size. */
+    private long send(PspClient c, ContentResolver r, String to, Source s, String temp, boolean keeps, File cache, Progress p,
+                      String[] trace) throws IOException {
+        PspClient.Upload state = new PspClient.Upload();
+        try {
+            long size = stream(c, r, s, temp != null ? temp : PspText.child(to, s.name), cache, p, state);
+            if (temp != null && p.cancelled) throw new PspException(PspException.Kind.CANCELLED, "cancelled");
+            return size;
+        } catch (IOException | RuntimeException e) {
+            trace[0] = afterFailure(c, to, s, temp, keeps, state, e);
+            throw e;
+        }
+    }
+
+    /** Clears up after a failed upload; returns what to tell about the file, null for nothing. */
+    private String afterFailure(PspClient c, String to, Source s, String temp, boolean keeps, PspClient.Upload state, Exception e) {
+        if (!state.asked) return null;
+        if (temp != null) {                 // the old file was not touched
+            String kept = host.getString(R.string.old_kept, s.name);
+            try {
+                c.close();                  // a cancelled transfer leaves the connection broken
+                c.delete(temp);
+            } catch (IOException x) {
+                if (!(x instanceof PspException && ((PspException) x).code == PspClient.NO_SUCH_FILE))
+                    kept += "\n" + host.getString(R.string.partial_left, temp.substring(temp.lastIndexOf('/') + 1));
+            }
+            return kept;
+        }
+        if (keeps) {                        // the plugin drops its partial file itself
+            if (s.old == null) return null;
+            boolean refused = e instanceof PspException && ((PspException) e).isRefusal();
+            return host.getString(state.sent && !refused ? R.string.replace_unknown : R.string.old_kept, s.name);
+        }
+        int message = cleanUp(c, to, s, state);
+        return message == 0 ? null : host.getString(message, s.name);
+    }
+
+    /** Removes what a failed upload to an older plugin left; returns the message about it, 0 for none. */
     private static int cleanUp(PspClient c, String to, Source s, PspClient.Upload state) {
         if (!state.asked) return 0;
         try {
@@ -588,7 +647,7 @@ final class FilesPanel implements Panel {
         }
     }
 
-    private static void send(PspClient c, ContentResolver r, Source s, String path, File cache, Progress p, PspClient.Upload state) throws IOException {
+    private static long stream(PspClient c, ContentResolver r, Source s, String path, File cache, Progress p, PspClient.Upload state) throws IOException {
         long size = s.size;
         boolean direct = sure(r, s);
         if (!direct) {          // the protocol wants the size first
@@ -606,6 +665,7 @@ final class FilesPanel implements Panel {
             c.put(path, in, size, p, state);
             if (in.read() != -1) throw new PspException(PspException.Kind.LOCAL_IO, "the file is longer than its stated size");
         }
+        return size;
     }
 
     private static InputStream open(ContentResolver r, Uri uri) throws IOException {

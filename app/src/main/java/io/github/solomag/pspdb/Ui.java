@@ -175,6 +175,7 @@ final class Ui {
             case SCAN_VALUE: id = R.string.t_value; break;
             case SCAN_REFUSED: id = R.string.t_memory; break;
             case SCAN_NO_MEMORY: id = R.string.t_no_memory; break;
+            case SCAN_GAME_CHANGED: id = R.string.t_game_changed; break;
             case SCAN_NOT_FROZEN: id = R.string.t_not_frozen; break;
             case SCAN_FROZEN_FULL: id = R.string.t_frozen_full; break;
             case CHEAT_NO_GAME: id = R.string.t_no_game; break;
@@ -215,6 +216,7 @@ final class Ui {
             case USB_OPEN: return c.getString(R.string.e_usb_open);
             default:
                 if (p.code == PspClient.NO_SUCH_FILE) return c.getString(R.string.e_no_file);
+                if (p.code == PspClient.FILE_TOO_BIG) return c.getString(R.string.e_too_big);
                 if (p.code == -4) return c.getString(R.string.e_write);
                 return c.getString(R.string.e_remote, p.getMessage());
         }

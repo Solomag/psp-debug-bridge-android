@@ -220,7 +220,9 @@ final class ToolsPanel implements Panel {
         }, e -> {
             busy.close();
             boolean cancelled = e instanceof ToolException && ((ToolException) e).code == ToolException.Code.CANCELLED;
-            if (!cancelled) Ui.error(host, e, session.usb);
+            if (e instanceof ToolException && ((ToolException) e).code == ToolException.Code.SCAN_GAME_CHANGED)
+                ((ScanView) tools[2]).gameChanged();
+            else if (!cancelled) Ui.error(host, e, session.usb);
             if (failed != null) failed.run();
             afterJob();
         });
