@@ -228,7 +228,7 @@ public final class PspFiles {
         } catch (PspException e) {
             if (e.isRefusal()) throw e;
             c.close();                              // sent, no answer: the size below tells
-            pause();
+            awaitCopy(folder(path), size);
             st = 0;
         }
         if (st == -1) {                             // no COPY; it did not read the names either
@@ -265,6 +265,20 @@ public final class PspFiles {
         byte[] out = Arrays.copyOf(a, a.length + b.length);
         System.arraycopy(b, 0, out, a.length, b.length);
         return out;
+    }
+
+    /** An older plugin copies with the link held: it answers nothing else until the copy is over. */
+    private void awaitCopy(String folder, long size) {
+        long end = System.nanoTime() + (60_000 + size / 50) * 1_000_000;
+        do {
+            pause();
+            try {
+                c.list(folder);
+                return;
+            } catch (IOException e) {
+                c.close();
+            }
+        } while (System.nanoTime() < end && !Thread.currentThread().isInterrupted());
     }
 
     private static void pause() {

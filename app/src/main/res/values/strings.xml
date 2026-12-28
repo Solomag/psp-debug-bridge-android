@@ -310,6 +310,8 @@
         <item>decreased</item>
     </string-array>
     <string name="t_no_memory">Not enough memory on the phone for this. Start a new scan.</string>
+    <string name="t_phone_memory">The phone ran out of memory. Close other apps and try again.</string>
+    <string name="grew_sent">While %1$s was being sent, the file grew on the phone. The PSP has only its beginning: send it again.</string>
     <string name="keep_trying_text">If plugins are missing in the menu now, this list may hang the PSP: keeping it removes the protection. Use “Undo last change” instead.</string>
     <string name="keep_failed_text">The note about the change that was taken back is removed. The list stays as it is.</string>
     <string name="plugins_held_again">If plugins were missing before this, one more restart brings them back.</string>

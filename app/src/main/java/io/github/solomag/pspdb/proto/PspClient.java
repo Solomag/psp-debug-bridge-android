@@ -23,6 +23,10 @@ public final class PspClient {
     static final int REQ_MAGIC = 0x31435250;
     static final int RESP_MAGIC = 0x31525250;
     static final int CHUNKED = -1;
+    /** In a chunked reply, in place of a length: the command failed halfway, its code follows and the reply ends. */
+    static final int CHUNK_ERROR = -1;
+    /** LIST, field b: this client knows CHUNK_ERROR. */
+    static final int LIST_ERRORS = 1;
     static final int CMD_PING = 1, CMD_SHOT = 2, CMD_HOME = 4, CMD_GETFILE = 6, CMD_PUTFILE = 7, CMD_DELETE = 8,
             CMD_LIST = 9, CMD_MKDIR = 10, CMD_INFO = 11, CMD_REBOOT = 12, CMD_RUN = 13, CMD_PAD = 17;
     static final int ERR_BUSY = -20, ERR_STORAGE = -21, ERR_PROTECTED = -22, PUT_ACK = -31;
@@ -242,6 +246,10 @@ public final class PspClient {
             l.readFully(head, 0, 4);
             int n = int32(head, 0);
             if (n == 0) return;
+            if (n == CHUNK_ERROR) {
+                l.readFully(head, 0, 4);
+                check(int32(head, 0) < 0 ? int32(head, 0) : -1);
+            }
             copy(l, to, n, limit - total);
             total += n;
         }
@@ -330,7 +338,7 @@ public final class PspClient {
 
     public List<DirEntry> list(String path) throws IOException {
         byte[] p = path(path);
-        byte[] d = again(() -> call(CMD_LIST, p.length, 0, 0, p, SLOW_MS));
+        byte[] d = again(() -> call(CMD_LIST, p.length, LIST_ERRORS, 0, p, SLOW_MS));
         List<DirEntry> out = new ArrayList<>();
         for (int i = 0; i < d.length; ) {
             int e = i;

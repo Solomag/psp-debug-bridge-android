@@ -35,6 +35,7 @@ final class FakePsp implements Closeable {
     volatile int dropUploadAt = -1; // close the connection after receiving this much of a file
     volatile boolean mute;          // accept, never answer
     volatile boolean writeFails;    // the card is full
+    volatile int listFails;         // reading a folder stops with this error after its first entries
     volatile boolean huge;          // every GET is of a file over 2 GB, as before 2.12.2
     volatile int grown;             // a file being written: this many bytes come beyond the size told
     volatile int format;            // of the picture
@@ -172,7 +173,7 @@ final class FakePsp implements Closeable {
                     resp(out, had ? 0 : PspClient.NO_SUCH_FILE, 0);
                     break;
                 }
-                case 9: list(out, path); break;
+                case 9: list(out, path, b); break;
                 case 10: files.put(path + "/", new byte[0]); resp(out, 0, 0); break;
                 case 11: text(out, "version=2.9.0\nmode=" + mode + "\n" + (game.isEmpty() ? "" : "game=" + game + "\n")
                         + "battery=77%\nms_free_mb=1024\nms_total_mb=30000\n"); break;
@@ -380,7 +381,15 @@ final class FakePsp implements Closeable {
         resp(out, size, 0);
     }
 
-    private void list(OutputStream out, String path) throws IOException {
+    private void list(OutputStream out, String path, int errors) throws IOException {
+        if (listFails != 0) {
+            resp(out, 0, -1);
+            byte[] line = "F 1 seen.txt\n".getBytes(StandardCharsets.UTF_8);
+            chunk(out, line, 0, line.length);
+            if (errors != PspClient.LIST_ERRORS) throw new IOException("an older client: the link is dropped");
+            out.write(ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putInt(PspClient.CHUNK_ERROR).putInt(listFails).array());
+            return;
+        }
         String dir = path.endsWith("/") ? path : path + "/";
         boolean there = dir.equals("ms0:/");
         synchronized (files) {

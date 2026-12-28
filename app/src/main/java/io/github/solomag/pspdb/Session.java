@@ -194,7 +194,7 @@ final class Session {
         } catch (InterruptedException x) {
             Thread.currentThread().interrupt();     // the session ends
         } catch (IOException | RuntimeException | OutOfMemoryError x) {
-            IOException e = known(x);
+            IOException e = known(x, ToolException.Code.PHONE_NO_MEMORY);
             if (!client.isOpen()) {         // a break: nothing may stay pressed, also not after the return
                 padHeld = false;
                 pad.reset();
@@ -208,9 +208,13 @@ final class Session {
 
     /** After an unexpected failure the stream may be out of step. */
     private IOException known(Throwable e) {
+        return known(e, ToolException.Code.SCAN_NO_MEMORY);
+    }
+
+    private IOException known(Throwable e, ToolException.Code noMemory) {
         if (e instanceof IOException) return (IOException) e;
         client.close();
-        if (e instanceof OutOfMemoryError) return new ToolException(ToolException.Code.SCAN_NO_MEMORY);
+        if (e instanceof OutOfMemoryError) return new ToolException(noMemory);
         return new PspException(PspException.Kind.LOCAL_IO, String.valueOf(e.getMessage()), e);
     }
 

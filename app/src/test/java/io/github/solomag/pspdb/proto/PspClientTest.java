@@ -155,6 +155,16 @@ public class PspClientTest {
         assertEquals("nothing broke the connection", 1, psp.accepted);
     }
 
+    @Test public void aFolderThatStopsHalfwayIsARefusal() throws IOException {
+        c.connect();
+        psp.listFails = 0x80010005;
+        PspException e = fails(PspException.Kind.REMOTE, () -> c.list("ms0:/"));
+        assertEquals(0x80010005, e.code);
+        psp.listFails = 0;
+        assertTrue(c.list("ms0:/").isEmpty());
+        assertEquals("the connection was kept", 1, psp.accepted);
+    }
+
     @Test public void refusalsKeepTheConnection() throws IOException {
         fails(PspException.Kind.REMOTE, () -> c.get("ms0:/none", new ByteArrayOutputStream(), (d, t) -> true));
         assertNull(c.text("ms0:/none", 100));

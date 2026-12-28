@@ -584,6 +584,9 @@ final class FilesPanel implements Panel {
         }
     }
 
+    /** The source had more bytes than it said when the upload began: what was sent is its beginning. */
+    private static final String GREW = "the file grew while it was being sent";
+
     /** Clears up after a failed upload; returns what to tell about the file, null for nothing. */
     private String afterFailure(PspClient c, String to, Source s, String temp, boolean keeps, PspClient.Upload state, Exception e) {
         if (!state.asked) return null;
@@ -598,6 +601,7 @@ final class FilesPanel implements Panel {
             }
             return kept;
         }
+        if (GREW.equals(e.getMessage())) return host.getString(R.string.grew_sent, s.name);
         if (keeps) {                        // the plugin drops its partial file itself
             if (s.old == null) return null;
             boolean refused = e instanceof PspException && ((PspException) e).isRefusal();
@@ -663,7 +667,7 @@ final class FilesPanel implements Panel {
         try (InputStream in = !direct ? new FileInputStream(cache) : open(r, s.uri)) {
             if (p.cancelled) throw new PspException(PspException.Kind.CANCELLED, "cancelled");
             c.put(path, in, size, p, state);
-            if (in.read() != -1) throw new PspException(PspException.Kind.LOCAL_IO, "the file is longer than its stated size");
+            if (in.read() != -1) throw new PspException(PspException.Kind.LOCAL_IO, GREW);
         }
         return size;
     }

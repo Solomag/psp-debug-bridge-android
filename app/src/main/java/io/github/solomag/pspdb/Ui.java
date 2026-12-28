@@ -175,6 +175,7 @@ final class Ui {
             case SCAN_VALUE: id = R.string.t_value; break;
             case SCAN_REFUSED: id = R.string.t_memory; break;
             case SCAN_NO_MEMORY: id = R.string.t_no_memory; break;
+            case PHONE_NO_MEMORY: id = R.string.t_phone_memory; break;
             case SCAN_GAME_CHANGED: id = R.string.t_game_changed; break;
             case SCAN_NOT_FROZEN: id = R.string.t_not_frozen; break;
             case SCAN_FROZEN_FULL: id = R.string.t_frozen_full; break;
