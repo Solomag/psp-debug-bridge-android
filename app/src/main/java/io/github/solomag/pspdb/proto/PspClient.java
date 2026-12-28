@@ -150,7 +150,9 @@ public final class PspClient {
             if (request(CMD_AUTH, AUTH_PROOF, proof.length, 0, proof).status < 0)
                 throw new PspException(PspException.Kind.PASSWORD_WRONG, "");
         } catch (PspException e) {
-            if (e.kind == PspException.Kind.PASSWORD_NEEDED) throw new PspException(PspException.Kind.PASSWORD_WRONG, "", e);
+            // the PSP hangs up right after its refusal; on some paths the break arrives before the refusal
+            if (e.kind == PspException.Kind.PASSWORD_NEEDED || e.kind == PspException.Kind.LINK_LOST)
+                throw new PspException(PspException.Kind.PASSWORD_WRONG, "", e);
             throw e;
         }
     }
