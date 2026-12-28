@@ -31,6 +31,11 @@ public final class PspFiles {
     private final PspClient c;
     private Boolean commands;       // has the plugin RENAME, HASH, SWAP and the PLUGINS.TXT guard?
 
+    /** See {@link PspClient#at}; without a PSP the path stays. */
+    public String at(String path) throws IOException {
+        return c == null ? path : c.at(path);
+    }
+
     public PspFiles(PspClient client) {
         c = client;
     }
@@ -55,7 +60,7 @@ public final class PspFiles {
     }
 
     /** Usable as a file name on the phone, and cannot lead out of its folder. */
-    static boolean safeName(String name) {
+    public static boolean safeName(String name) {
         return !BAD_NAME.matcher(name).find();
     }
 

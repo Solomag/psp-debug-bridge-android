@@ -129,11 +129,19 @@ public final class Plugins {
     }
 
     static String full(String path) {
-        return path.contains(":") ? path : FOLDER + "/" + path;
+        return full(FOLDER, path);
     }
 
-    static boolean sameFile(String a, String b) {
-        return full(a).equalsIgnoreCase(full(b));
+    /** dir: the plugins' folder of this PSP ("ef0:/SEPLUGINS" on a PSP Go that keeps them in its own storage). */
+    static String full(String dir, String path) {
+        return path.contains(":") ? path : dir + "/" + path;
+    }
+
+    /** The plugins' folder of the PSP at hand; every action sets it first. */
+    private String dir = FOLDER;
+
+    static boolean sameFile(String dir, String a, String b) {
+        return full(dir, a).equalsIgnoreCase(full(dir, b));
     }
 
     static boolean forXmb(String where) {
@@ -147,10 +155,14 @@ public final class Plugins {
 
     /** The plugins ARK starts for the XMB, in its order. */
     static List<String> order(String text) {
+        return order(FOLDER, text);
+    }
+
+    static List<String> order(String dir, String text) {
         List<String> out = new ArrayList<>();
         for (Line x : lines(text)) {
             if (!forXmb(x.where)) continue;
-            String path = full(x.path).toLowerCase(Locale.ROOT);
+            String path = full(dir, x.path).toLowerCase(Locale.ROOT);
             if (x.on()) {
                 boolean have = false;
                 for (String q : out) have |= afterDevice(q).equals(afterDevice(path));
@@ -164,9 +176,9 @@ public final class Plugins {
         return out;
     }
 
-    static Advice advice(String old, String now, boolean guard, String touched) {
-        List<String> before = order(old), after = order(now), fresh = new ArrayList<>();
-        for (String q : after) if (!before.contains(q) || !touched.isEmpty() && sameFile(q, touched)) fresh.add(q);
+    static Advice advice(String dir, String old, String now, boolean guard, String touched) {
+        List<String> before = order(dir, old), after = order(dir, now), fresh = new ArrayList<>();
+        for (String q : after) if (!before.contains(q) || !touched.isEmpty() && sameFile(dir, q, touched)) fresh.add(q);
         if (fresh.isEmpty()) return new Advice(Advice.Kind.NOTHING_NEW, "");
         if (!guard) return new Advice(Advice.Kind.NO_GUARD, "");
         int ours = -1;
@@ -221,7 +233,7 @@ public final class Plugins {
     // ---------------------------------------------------------------- changes
 
     private Set<String> names() throws IOException {
-        return p.listing(FOLDER).keySet();
+        return p.listing(p.at(FOLDER)).keySet();
     }
 
     private static boolean has(Collection<String> names, String path) {
@@ -229,13 +241,14 @@ public final class Plugins {
     }
 
     private String list() throws IOException {
-        return decode(p.read(LIST));
+        return decode(p.read(p.at(LIST)));
     }
 
     public State state() throws IOException {
+        dir = p.at(FOLDER);
         Set<String> names = names();
-        String text = has(names, LIST) ? list() : "";      // without a list the way back is still there
-        return new State(lines(text), has(names, FAILED), has(names, TRYING), has(names, ARMED), has(names, PREV), p.supported());
+        String text = has(names, p.at(LIST)) ? list() : "";      // without a list the way back is still there
+        return new State(lines(text), has(names, p.at(FAILED)), has(names, p.at(TRYING)), has(names, p.at(ARMED)), has(names, p.at(PREV)), p.supported());
     }
 
     private interface Upload {
@@ -250,7 +263,7 @@ public final class Plugins {
     private boolean apply(String old, String now, String changedFile, Upload upload, boolean backAgain) throws IOException {
         boolean guard = p.supported();
         Set<String> names = names();
-        for (int attempt = 0; has(names, TRYING); attempt++) {
+        for (int attempt = 0; has(names, p.at(TRYING)); attempt++) {
             if (attempt == 20) throw new ToolException(PLUGIN_PENDING);
             try {
                 Thread.sleep(waitMs);
@@ -263,45 +276,46 @@ public final class Plugins {
         if (!old.isEmpty()) {
             keep(encode(old));
             keptOne = true;
-            String before = changedFile.isEmpty() ? old : switched(old, x -> sameFile(x.path, changedFile), false);
-            if (!backAgain) p.putWhole(encode(before), PREV);
+            String before = changedFile.isEmpty() ? old : switched(old, x -> sameFile(dir, x.path, changedFile), false);
+            if (!backAgain) p.putWhole(encode(before), p.at(PREV));
         }
         if (guard && !old.isEmpty()) {
             // an unproven change already: the list to go back to is still the one from before it
-            String base = has(names, ARMED) ? decode(p.read(ARMED)) : old;
+            String base = has(names, p.at(ARMED)) ? decode(p.read(p.at(ARMED))) : old;
             List<String> unproven = new ArrayList<>();
             if (!changedFile.isEmpty()) unproven.add(changedFile);
-            if (has(names, ARMED)) {
-                Set<String> both = new LinkedHashSet<>(order(old));
-                both.retainAll(order(now));
-                for (String q : order(base)) if (!both.contains(q) && !q.endsWith(OURS)) unproven.add(q);
+            if (has(names, p.at(ARMED))) {
+                Set<String> both = new LinkedHashSet<>(order(dir, old));
+                both.retainAll(order(dir, now));
+                for (String q : order(dir, base)) if (!both.contains(q) && !q.endsWith(OURS)) unproven.add(q);
             }
             String back = switched(base, x -> {
-                for (String q : unproven) if (sameFile(x.path, q)) return true;
+                for (String q : unproven) if (sameFile(dir, x.path, q)) return true;
                 return false;
             }, false);
-            if (!has(names, ARMED) || !back.equals(base)) p.putWhole(encode(back), ARMED);
-            if (has(names, FAILED)) p.client().delete(FAILED);
+            if (!has(names, p.at(ARMED)) || !back.equals(base)) p.putWhole(encode(back), p.at(ARMED));
+            if (has(names, p.at(FAILED))) p.client().delete(p.at(FAILED));
         }
         if (upload != null) upload.run();
         if (!now.equals(old)) {
             try {
-                p.putWhole(encode(now), LIST);
+                p.putWhole(encode(now), p.at(LIST));
             } catch (IOException e) {
                 throw new ToolException(PLUGIN_LIST_NOT_WRITTEN, "", e);
             }
-            if (keptOne && backAgain) p.putWhole(encode(old), PREV);
+            if (keptOne && backAgain) p.putWhole(encode(old), p.at(PREV));
         }
         return guard && !old.isEmpty();     // without an old list there is nothing to put back
     }
 
     /** Switches every line of this plugin (same file) on or off. */
     public Advice setOn(String path, boolean on, boolean force) throws IOException {
+        dir = p.at(FOLDER);
         String text = list();
-        if (!on && !force) for (Line x : lines(text)) if (x.ours() && sameFile(x.path, path)) throw new ToolException(PLUGIN_OURS);
-        String now = switched(text, x -> sameFile(x.path, path), on);
+        if (!on && !force) for (Line x : lines(text)) if (x.ours() && sameFile(dir, x.path, path)) throw new ToolException(PLUGIN_OURS);
+        String now = switched(text, x -> sameFile(dir, x.path, path), on);
         boolean guard = !now.equals(text) && apply(text, now, "", null, false);
-        return advice(text, now, guard, "");
+        return advice(dir, text, now, guard, "");
     }
 
     static void checkPrx(byte[] d, String name) throws ToolException {
@@ -315,26 +329,27 @@ public final class Plugins {
 
     /** Copies the .prx to ms0:/SEPLUGINS/NAME/ and adds its lines, switched on. */
     public Advice install(String fileName, byte[] data, List<String> places) throws IOException {
+        dir = p.at(FOLDER);
         if (!fileName.toLowerCase(Locale.ROOT).endsWith(".prx") || fileName.contains("/"))
             throw new ToolException(PLUGIN_NOT_PRX, fileName);
         checkPrx(data, fileName);
-        String target = FOLDER + "/" + fileName.substring(0, fileName.length() - 4) + "/" + fileName;
+        String target = p.at(FOLDER) + "/" + fileName.substring(0, fileName.length() - 4) + "/" + fileName;
         if (!PATH_OK.matcher(afterDevice(target)).matches() || target.length() > 120)
             throw new ToolException(PLUGIN_BAD_PATH, target);
         if (target.toLowerCase(Locale.ROOT).endsWith(OURS)) throw new ToolException(PLUGIN_OURS);
         String text = list();
         for (Line x : lines(text))
-            if (PspFiles.base(full(x.path)).equalsIgnoreCase(fileName) && !sameFile(x.path, target))
+            if (PspFiles.base(full(dir, x.path)).equalsIgnoreCase(fileName) && !full(dir, x.path).equalsIgnoreCase(target))
                 throw new ToolException(PLUGIN_DUPLICATE, x.path);
         boolean there = p.exists(target);
         boolean replaced = there && !Arrays.equals(p.read(target), data);
         boolean send = !there || replaced;
         Set<String> levels = new LinkedHashSet<>(places);
-        String now = switched(text, x -> sameFile(x.path, target) && levels.contains(x.where.toLowerCase(Locale.ROOT)), true);
+        String now = switched(text, x -> sameFile(dir, x.path, target) && levels.contains(x.where.toLowerCase(Locale.ROOT)), true);
         String eol = text.contains("\r\n") ? "\r\n" : "\n";
         for (String w : levels) {
             boolean have = false;
-            for (Line x : lines(now)) have |= sameFile(x.path, target) && x.where.equalsIgnoreCase(w);
+            for (Line x : lines(now)) have |= sameFile(dir, x.path, target) && x.where.equalsIgnoreCase(w);
             if (!have) now += (!now.isEmpty() && !now.endsWith("\n") ? eol : "") + w + ", " + target + ", on" + eol;
         }
         String touched = send ? target : "";
@@ -344,17 +359,18 @@ public final class Plugins {
             p.mkdirs(PspFiles.folder(target));
             p.putWhole(data, target);
         }, false);
-        return advice(text, now, guard, touched);
+        return advice(dir, text, now, guard, touched);
     }
 
     /** Takes the plugin's lines out; files: deletes the .prx too (a copy stays on the phone). */
     public Advice remove(String path, boolean files) throws IOException {
+        dir = p.at(FOLDER);
         String text = list();
-        String whole = full(path);
+        String whole = full(dir, path);
         List<String> rows = new ArrayList<>();
         for (String row : text.split("\n", -1)) {
             Line x = parse(row);
-            if (x != null && sameFile(x.path, path)) {
+            if (x != null && sameFile(dir, x.path, path)) {
                 if (x.ours()) throw new ToolException(PLUGIN_OURS);
                 continue;
             }
@@ -362,11 +378,11 @@ public final class Plugins {
         }
         String now = String.join("\n", rows);
         boolean guard = apply(text, now, "", null, false);
-        if (files && whole.toLowerCase(Locale.ROOT).startsWith("ms0:/") && p.exists(whole)) {
+        if (files && whole.toLowerCase(Locale.ROOT).matches("(ms|ef)0:/.*") && p.exists(whole)) {
             savePrx(whole);
             p.client().delete(whole);
         }
-        return advice(text, now, guard, "");
+        return advice(dir, text, now, guard, "");
     }
 
     public static final class Rolled {
@@ -382,27 +398,28 @@ public final class Plugins {
 
     /** The list from before the last change (stamp null), or one from the phone's history. */
     public Rolled rollback(String stamp) throws IOException {
-        String text = p.exists(LIST) ? list() : "";
+        dir = p.at(FOLDER);
+        String text = p.exists(p.at(LIST)) ? list() : "";
         Set<String> names = names();
         String now;
         if (stamp != null) now = decode(PspFiles.readLocal(new File(history, stamp + ".txt")));
-        else if (has(names, PREV)) now = decode(p.read(PREV));
+        else if (has(names, p.at(PREV))) now = decode(p.read(p.at(PREV)));
         else throw new ToolException(PLUGIN_NO_PREVIOUS);
         boolean ours = false;
         for (Line x : lines(now)) ours |= x.ours() && x.on() && forXmb(x.where);
         if (!ours) throw new ToolException(PLUGIN_NO_PSPDB);
         if (now.equals(text)) return new Rolled(new Advice(Advice.Kind.NOTHING_NEW, ""), new ArrayList<>());
         // the change on trial is judged by hand; the list that did boot stays the one to go back to
-        if (has(names, TRYING)) p.rename(TRYING, ARMED, true);
+        if (has(names, p.at(TRYING))) p.rename(p.at(TRYING), p.at(ARMED), true);
         boolean guard = apply(text, now, "", null, true);
-        return new Rolled(advice(text, now, guard, ""), gone(now));
+        return new Rolled(advice(dir, text, now, guard, ""), gone(now));
     }
 
     private List<String> gone(String text) {
         Map<String, String> wanted = new LinkedHashMap<>();
         for (Line x : lines(text)) {
-            String f = full(x.path).replaceAll("/+", "/");
-            if (x.on() && !x.path.isEmpty() && f.toLowerCase(Locale.ROOT).startsWith("ms0:/") && f.matches("[\\x20-\\x7e]+"))
+            String f = full(dir, x.path).replaceAll("/+", "/");
+            if (x.on() && !x.path.isEmpty() && f.toLowerCase(Locale.ROOT).matches("(ms|ef)0:/.*") && f.matches("[\\x20-\\x7e]+"))
                 wanted.put(f.toLowerCase(Locale.ROOT), f);
         }
         List<String> out = new ArrayList<>();
@@ -418,7 +435,8 @@ public final class Plugins {
 
     /** Keeps the last change without waiting for a boot to prove it. */
     public void confirm() throws IOException {
+        dir = p.at(FOLDER);
         Set<String> names = names();
-        for (String f : new String[]{TRYING, ARMED, FAILED}) if (has(names, f)) p.client().delete(f);
+        for (String f : new String[]{p.at(TRYING), p.at(ARMED), p.at(FAILED)}) if (has(names, f)) p.client().delete(f);
     }
 }

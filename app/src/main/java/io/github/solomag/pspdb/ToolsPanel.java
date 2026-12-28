@@ -24,7 +24,7 @@ import java.util.List;
 /** The fourth tab: saves, plugins, memory scan, button recording. */
 final class ToolsPanel implements Panel {
     /** Codes of the system's file picker; the files tab has the small ones. */
-    static final int EXPORT = 11, PLUGIN = 12;
+    static final int EXPORT = 11, PLUGIN = 12, MIRROR = 13;
 
     /** One tool's screen. */
     interface Tool {
@@ -113,7 +113,7 @@ final class ToolsPanel implements Panel {
             pickedCode = code;
             pickedUri = data.getData();
         } else {
-            tool(code == EXPORT ? 0 : 1).picked(code, data.getData());
+            tool(code == PLUGIN ? 1 : 0).picked(code, data.getData());
         }
     }
 
@@ -121,7 +121,7 @@ final class ToolsPanel implements Panel {
         Uri uri = pickedUri;
         if (uri == null || running != null) return;
         pickedUri = null;
-        tool(pickedCode == EXPORT ? 0 : 1).picked(pickedCode, uri);
+        tool(pickedCode == PLUGIN ? 1 : 0).picked(pickedCode, uri);
     }
 
     void pick(Intent i, int code) {

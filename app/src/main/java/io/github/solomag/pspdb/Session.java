@@ -50,6 +50,8 @@ final class Session {
     final String title;
     final boolean usb;
     final PadState pad = new PadState();
+    /** The PSP's `id` (plugin 2.15), "" when it tells none, null until asked; the connection thread's. */
+    volatile String console;
     private final PspClient client;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ScheduledThreadPoolExecutor thread = new ScheduledThreadPoolExecutor(1);
@@ -77,7 +79,25 @@ final class Session {
         thread.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
     }
 
+    /** Commands asked for and not finished yet (the live picture is not one). */
+    private final java.util.concurrent.atomic.AtomicInteger jobs = new java.util.concurrent.atomic.AtomicInteger();
+
+    boolean busy() {
+        return jobs.get() > 0;
+    }
+
+    private void jobDone() {
+        if (jobs.decrementAndGet() == 0) main.post(() -> {
+            if (!busy()) KeepService.stop();        // what was just reported may have started the next job
+        });
+    }
+
     <T> void run(Work<T> work, Done<T> done, Fail fail) {
+        jobs.incrementAndGet();
+        if (thread.isShutdown()) {
+            jobDone();
+            return;
+        }
         thread.execute(() -> {
             try {
                 T r = work.run(client);
@@ -85,6 +105,8 @@ final class Session {
             } catch (IOException | RuntimeException | OutOfMemoryError x) {     // a file provider may throw anything
                 IOException e = known(x);
                 post(() -> fail.on(e));
+            } finally {
+                jobDone();
             }
             if (!visible) client.close();
         });
@@ -288,6 +310,7 @@ final class Session {
         if (ended) return;
         stopLive();
         ended = true;
+        KeepService.stop();
         thread.execute(() -> {
             client.close();
             thread.shutdownNow();

@@ -72,6 +72,15 @@ public final class Saves {
         }
     }
 
+    /** A folder that came from elsewhere: a version with a readable list and all its files. */
+    public static boolean wholeVersion(File folder) {
+        try {
+            return new Version(folder).whole();
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
     public static final class Version {
         public final File folder;
         public final String stamp, save, title, why;
@@ -204,6 +213,32 @@ public final class Saves {
         this.store = store;
     }
 
+    private static final Pattern CONSOLE = Pattern.compile("[0-9a-f]{12}");
+
+    /** The name of a console's folder: its `id` from the plugin's info (2.15), or "psp" when it gives none. */
+    public static String consoleName(String id) {
+        return id != null && CONSOLE.matcher(id).matches() ? id : "psp";
+    }
+
+    /**
+     * Where the copies of one console are: ROOT/ID. A plugin that tells no ID (older than 2.15) keeps
+     * ROOT itself, as all versions of the app before 0.4 did; the copies found there go to the first
+     * console that does tell one, since they are most likely its own.
+     */
+    public static File storeOf(File root, String id) {
+        if (id == null || !CONSOLE.matcher(id).matches()) return root;
+        File mine = new File(root, id);
+        String[] names = root.list();
+        if (names != null) for (String n : names) {
+            File f = new File(root, n);
+            if (!f.isDirectory() || CONSOLE.matcher(n).matches()) continue;
+            if (!mine.isDirectory() && !mine.mkdirs()) break;
+            File to = new File(mine, n);
+            if (!to.exists()) f.renameTo(to);
+        }
+        return mine;
+    }
+
     public static boolean isArk(String save) {
         return save.toUpperCase(Locale.ROOT).startsWith("ARK_");
     }
@@ -282,7 +317,7 @@ public final class Saves {
     }
 
     private Map<String, DirEntry> savedata() throws IOException {
-        return p.listing(SAVEDATA);
+        return p.listing(p.at(SAVEDATA));
     }
 
     static String title(byte[] sfo) {
@@ -305,11 +340,11 @@ public final class Saves {
         for (String name : names) {
             check(watch);
             watch.step(name);
-            Map<String, DirEntry> inside = p.listing(SAVEDATA + "/" + name);
+            Map<String, DirEntry> inside = p.listing(p.at(SAVEDATA) + "/" + name);
             String sfo = PspFiles.find(inside.keySet(), "PARAM.SFO");
             long size = 0;
             for (DirEntry e : inside.values()) size += e.size;
-            String title = sfo == null ? "" : title(p.read(SAVEDATA + "/" + name + "/" + sfo));
+            String title = sfo == null ? "" : title(p.read(p.at(SAVEDATA) + "/" + name + "/" + sfo));
             out.saves.add(new Entry(name, title, size, versions(name)));
         }
         return out;
@@ -329,7 +364,7 @@ public final class Saves {
     /** folder: where the save is, when not under its own name. */
     private Backup backup(String save, String folder, String why, Watch watch) throws IOException {
         if (!PspFiles.safeName(save)) throw new ToolException(BAD_NAME, save);
-        String remote = SAVEDATA + "/" + folder;
+        String remote = p.at(SAVEDATA) + "/" + folder;
         watch.step(save);
         Snapshot now = snapshot(remote);
         List<Version> have = versions(save);
@@ -401,7 +436,7 @@ public final class Saves {
         String now = PspFiles.find(savedata().keySet(), v.save);
         if (now == null) throw new ToolException(NOT_FOUND, v.save);
         watch.step(v.save);
-        Map<String, FileSum> there = snapshot(SAVEDATA + "/" + now).files;
+        Map<String, FileSum> there = snapshot(p.at(SAVEDATA) + "/" + now).files;
         List<Change> out = new ArrayList<>();
         TreeSet<String> all = new TreeSet<>(v.files.keySet());
         all.addAll(there.keySet());
@@ -423,7 +458,7 @@ public final class Saves {
     /** A folder of a restore, with everything in it. */
     private void deleteOurs(String folder) throws IOException {
         if (!folder.startsWith(NEW) && !folder.startsWith(OLD)) throw new IllegalStateException(folder);
-        String remote = SAVEDATA + "/" + folder;
+        String remote = p.at(SAVEDATA) + "/" + folder;
         List<String> files = new ArrayList<>(), dirs = new ArrayList<>();
         tree(remote, "", files, dirs);
         Collections.reverse(dirs);
@@ -438,7 +473,7 @@ public final class Saves {
      */
     private void dropOld(String save) throws IOException {
         if (PspFiles.find(savedata().keySet(), NEW + save) != null) deleteOurs(NEW + save);
-        p.rename(SAVEDATA + "/" + OLD + save, SAVEDATA + "/" + NEW + save, false);
+        p.rename(p.at(SAVEDATA) + "/" + OLD + save, p.at(SAVEDATA) + "/" + NEW + save, false);
         deleteOurs(NEW + save);
     }
 
@@ -460,7 +495,7 @@ public final class Saves {
                 dropOld(save);
                 done.add(new Repaired(save, false));
             } else {
-                p.rename(SAVEDATA + "/" + name, SAVEDATA + "/" + save, false);
+                p.rename(p.at(SAVEDATA) + "/" + name, p.at(SAVEDATA) + "/" + save, false);
                 done.add(new Repaired(save, true));
             }
         }
@@ -489,8 +524,8 @@ public final class Saves {
             kept = new Snapshot(copy.files, copy.dirs);     // a change after the copy stops the restore below
             if (kept.same(v.files, v.dirs)) return false;
         }
-        String target = SAVEDATA + "/" + (now != null ? now : save);
-        String fresh = SAVEDATA + "/" + NEW + save, old = SAVEDATA + "/" + OLD + save;
+        String target = p.at(SAVEDATA) + "/" + (now != null ? now : save);
+        String fresh = p.at(SAVEDATA) + "/" + NEW + save, old = p.at(SAVEDATA) + "/" + OLD + save;
         try {
             p.client().mkdir(fresh);
             for (String d : v.dirs) p.client().mkdir(fresh + "/" + d);

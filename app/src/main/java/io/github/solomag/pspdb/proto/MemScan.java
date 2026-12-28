@@ -83,12 +83,67 @@ public final class MemScan {
         return r.data;
     }
 
-    private static void readInto(PspClient c, int address, byte[] to, int off, int length, Progress progress) throws IOException {
+    /** Says whether the PSP still runs what the search began with; throws when it does not. */
+    private interface Same {
+        void check(PspClient c) throws IOException;
+    }
+
+    /** How often one part is read again after the link broke, and the pause before the first of them. */
+    static final int RETRIES = 3;
+    static long retryPauseMs = 1500;
+
+    private static boolean linkBroke(PspException e) {
+        switch (e.kind) {
+            case LINK_LOST: case TIMEOUT: case UNREACHABLE: case NO_ANSWER: case REFUSED: case NO_NETWORK:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * One part of the memory. A break of the link does not end the search: what is read so far stays,
+     * the part is asked for again (the client connects anew) once the PSP shows the same game.
+     */
+    private static byte[] part(PspClient c, int address, int n, Same same, Runnable alive) throws IOException {
+        for (int tries = 0; ; tries++) {
+            try {
+                if (tries > 0) same.check(c);
+                return peek(c, address, n);
+            } catch (PspException e) {
+                if (tries >= RETRIES || !linkBroke(e)) throw e;
+            }
+            alive.run();
+            try {
+                Thread.sleep(retryPauseMs * (tries + 1));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new ToolException(CANCELLED);
+            }
+            alive.run();
+        }
+    }
+
+    private static void readInto(PspClient c, int address, byte[] to, int off, int length, Progress progress, Same same) throws IOException {
         for (int done = 0; done < length; ) {
-            if (progress != null && !progress.on(done, length)) throw new ToolException(CANCELLED);
+            int at = done;
+            Runnable alive = () -> {
+                if (progress != null && !progress.on(at, length)) throw new Stopped();
+            };
             int n = Math.min(CHUNK, length - done);
-            System.arraycopy(peek(c, address + done, n), 0, to, off + done, n);
+            try {
+                alive.run();
+                System.arraycopy(part(c, address + done, n, same, alive), 0, to, off + done, n);
+            } catch (Stopped e) {
+                throw new ToolException(CANCELLED);
+            }
             done += n;
+        }
+    }
+
+    private static final class Stopped extends RuntimeException {
+        Stopped() {
+            super(null, null, false, false);
         }
     }
 
@@ -112,7 +167,13 @@ public final class MemScan {
         int length = user[1] - user[1] % type.width;
         if (length <= 0 || length > 64 << 20) throw new ToolException(SCAN_REFUSED, "range");
         byte[] memory = new byte[length];
-        readInto(c, user[0], memory, 0, length, progress);
+        String game = info.getOrDefault("game", ""), mode = info.getOrDefault("mode", "");
+        readInto(c, user[0], memory, 0, length, progress, again -> {
+            Map<String, String> now = again.info();
+            int[] u = userMemory(again);
+            if (!game.equals(now.getOrDefault("game", "")) || !mode.equals(now.getOrDefault("mode", "")) || u[0] != user[0] || u[1] != user[1])
+                throw new ToolException(SCAN_GAME_CHANGED);
+        });
         BitSet found = null;
         if (want != null) {
             int n = length / type.width;
@@ -122,7 +183,7 @@ public final class MemScan {
                 if (want[1] > 0 ? x - want[0] >= -want[1] && x - want[0] <= want[1] : x == want[0]) found.set(i);
             }
         }
-        return new MemScan(type, user[0], memory, found, info.getOrDefault("game", ""), info.getOrDefault("mode", ""));
+        return new MemScan(type, user[0], memory, found, game, mode);
     }
 
     /** The parts to read again when little is left, as {offset, length}; null: read all. */
@@ -155,12 +216,12 @@ public final class MemScan {
         byte[] now;
         if (pages == null) {
             now = new byte[memory.length];
-            readInto(c, start, now, 0, now.length, progress);
+            readInto(c, start, now, 0, now.length, progress, this::sameGame);
         } else {
             now = memory.clone();
             for (int[] r : pages) {
                 if (progress != null && !progress.on(0, 0)) throw new ToolException(CANCELLED);
-                readInto(c, start + r[0], now, r[0], r[1], null);
+                readInto(c, start + r[0], now, r[0], r[1], progress == null ? null : (a, b) -> progress.on(0, 0), this::sameGame);
             }
         }
         int n = memory.length / type.width;

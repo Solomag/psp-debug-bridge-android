@@ -134,6 +134,17 @@ public final class MainActivity extends Activity {
         if (connected && !leaving) panels[tab].open();
     }
 
+    /** The window is about to leave the screen: a job that runs is kept alive, see KeepService. */
+    @Override protected void onPause() {
+        super.onPause();
+        if (session != null && session.busy()) KeepService.start(getApplicationContext());
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        KeepService.stop();
+    }
+
     @Override protected void onStop() {
         super.onStop();
         started = false;
@@ -211,9 +222,23 @@ public final class MainActivity extends Activity {
         return getPackageManager().hasSystemFeature(PackageManager.FEATURE_USB_HOST);
     }
 
+    /**
+     * Android 13+: without this the work that goes on in the background shows no notification (it goes
+     * on all the same). Asked once, at the first connection.
+     */
+    private void askNotifications() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return;
+        String p = "android.permission.POST_NOTIFICATIONS";
+        android.content.SharedPreferences prefs = getSharedPreferences("app", 0);
+        if (checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED || prefs.getBoolean("asked-notifications", false)) return;
+        prefs.edit().putBoolean("asked-notifications", true).apply();
+        requestPermissions(new String[]{p}, 77);
+    }
+
     private void start(Session s, Runnable ok, Address wifi) {
         if (session != null) return;
         session = s;
+        askNotifications();
         s.setVisible(started);
         connect.busy(true);
         connect.say(getString(R.string.connecting, s.title), false);

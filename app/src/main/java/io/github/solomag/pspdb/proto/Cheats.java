@@ -22,7 +22,7 @@ public final class Cheats {
     /** The databases that are on the card. */
     public java.util.List<String> databases() throws IOException {
         java.util.List<String> out = new java.util.ArrayList<>();
-        for (String db : DATABASES) if (p.exists(db)) out.add(db);
+        for (String db : DATABASES) if (p.exists(p.at(db))) out.add(p.at(db));
         return out;
     }
 

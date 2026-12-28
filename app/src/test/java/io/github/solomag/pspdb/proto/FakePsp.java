@@ -49,6 +49,7 @@ final class FakePsp implements Closeable {
     volatile String password = "";  // password= of the ini; the greeting must say auth=1 with it
     volatile String mode = "xmb";
     volatile String game = "";
+    volatile String infoMore = "";  // more lines of the INFO answer (plugin 2.15: id=, root=, ef_total_mb=)
     static final int BASE = MemScan.RAM_BASE;
     final byte[] ram = new byte[3 * MemScan.CHUNK + 4096];
     final List<int[]> frozen = new ArrayList<>();    // {address, value, width}
@@ -218,7 +219,7 @@ final class FakePsp implements Closeable {
                 case 9: list(out, path, b); break;
                 case 10: files.put(path + "/", new byte[0]); resp(out, 0, 0); break;
                 case 11: text(out, "version=2.9.0\nmode=" + mode + "\n" + (game.isEmpty() ? "" : "game=" + game + "\n")
-                        + "battery=77%\nms_free_mb=1024\nms_total_mb=30000\n"); break;
+                        + "battery=77%\nms_free_mb=1024\nms_total_mb=30000\n" + infoMore); break;
                 case 12: resp(out, 0, 0); break;
                 case 13: resp(out, files.containsKey(path) ? 0 : PspClient.NO_SUCH_FILE, 0); break;
                 case 17:

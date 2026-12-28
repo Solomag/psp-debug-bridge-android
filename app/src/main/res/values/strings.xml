@@ -326,4 +326,12 @@
     <string name="cut_upload_kept">The upload was cut off. The old %1$s stays on the PSP unless the whole new file had arrived.</string>
     <string name="e_too_big">The file is too large (2 GB or more).</string>
     <string name="t_game_changed">Another program is running on the PSP now: this scan is not of it. Start a new scan.</string>
+    <string name="working_channel">Work in progress</string>
+    <string name="working_text">Working with the PSP</string>
+    <string name="mirror_folder">Folder for copies</string>
+    <string name="mirror_text">The copies of saves are kept in the app\'s own folder, which is deleted together with the app. Choose a folder (in Documents, on an SD card) and they are kept there as well, each PSP in a folder of its own. After a reinstall choose the same folder: the copies come back.</string>
+    <string name="mirror_now">Now: %s</string>
+    <string name="mirror_choose">Choose a folder</string>
+    <string name="mirror_done">Copied to the folder: %1$d, taken from it: %2$d</string>
+    <string name="mirror_failed">The folder for copies did not work: %s. The copies are on the phone only.</string>
 </resources>

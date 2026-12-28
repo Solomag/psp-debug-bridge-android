@@ -37,6 +37,7 @@ public class ToolsTest {
 
     @Before public void start() throws IOException {
         PspFiles.pauseMs = 0;
+        MemScan.retryPauseMs = 0;
         psp = new FakePsp();
         client = psp.client();
     }
@@ -103,6 +104,80 @@ public class ToolsTest {
 
     // ---------------------------------------------------------------- saves
 
+    @Test public void pspGoKeepsEverythingOnItsOwnStorage() throws Exception {
+        psp.infoMore = "root=ef0:\nef_total_mb=14000\n";
+        String save = "ef0:/PSP/SAVEDATA/ULUS10041DATA";
+        dir("ef0:/PSP");
+        dir("ef0:/PSP/SAVEDATA");
+        dir(save);
+        file(save + "/PARAM.SFO", "sfo");
+        file(save + "/DATA.BIN", "level 1");
+        Saves s = saves();
+        assertEquals(1, s.list(WATCH).saves.size());
+        Saves.Backup one = s.backup("ULUS10041DATA", WATCH);
+        file(save + "/DATA.BIN", "level 2");
+        assertTrue(s.restore(one.version, WATCH));
+        assertEquals("level 1", at(save + "/DATA.BIN"));
+        dir("ef0:/SEPLUGINS");
+        dir("ef0:/SEPLUGINS/pspdb");
+        file("ef0:/SEPLUGINS/pspdb/pspdb.prx", "~PSP");
+        file("ef0:/SEPLUGINS/PLUGINS.TXT", OURS.replace("ms0:", "ef0:") + "game, old/old.prx, off\r\n");
+        Plugins p = manager();
+        p.install("mine.prx", PRX, Arrays.asList("game"));
+        assertArrayEquals(PRX, psp.files.get("ef0:/SEPLUGINS/mine/mine.prx"));
+        assertTrue(at("ef0:/SEPLUGINS/PLUGINS.TXT").contains("game, ef0:/SEPLUGINS/mine/mine.prx, on"));
+        // a line without a drive means the plugins' folder of that storage: the same file, not a second line
+        p.confirm();
+        p.install("old.prx", PRX, Arrays.asList("game"));
+        assertArrayEquals(PRX, psp.files.get("ef0:/SEPLUGINS/old/old.prx"));
+        String list = at("ef0:/SEPLUGINS/PLUGINS.TXT");
+        assertTrue(list, list.contains("game, old/old.prx, on"));
+        assertFalse(list, list.contains("ef0:/SEPLUGINS/old/old.prx"));
+        p.confirm();
+        p.setOn("ef0:/SEPLUGINS/old/old.prx", false, false);
+        assertTrue(at("ef0:/SEPLUGINS/PLUGINS.TXT").contains("game, old/old.prx, off"));
+        p.confirm();
+        for (String f : psp.files.keySet()) assertFalse(f, f.startsWith("ms0:"));
+        assertArrayEquals(new String[]{"ef0:", "ms0:"}, client.drives());
+        assertEquals("ef0:/A", client.at("ms0:/A"));
+        assertEquals("flash0:/A", client.at("flash0:/A"));
+    }
+
+    @Test public void drivesOfOtherPsps() throws Exception {
+        assertArrayEquals(new String[]{"ms0:"}, client.drives());       // a plugin that tells nothing
+        FakePsp go = new FakePsp();
+        go.infoMore = "root=ms0:\nef_total_mb=14000\n";                // a PSP Go that runs the plugin from its card
+        PspClient c = go.client();
+        try {
+            assertArrayEquals(new String[]{"ms0:", "ef0:"}, c.drives());
+            assertEquals("ms0:/A", c.at("ms0:/A"));
+        } finally {
+            c.close();
+            c.close();
+            go.close();
+        }
+    }
+
+    @Test public void copiesOfEachConsoleApart() throws Exception {
+        File root = tmp.newFolder("store");
+        File old = new File(root, "ULUS10041DATA/2026-12-23_194501");
+        assertTrue(old.mkdirs());
+        assertEquals(root, Saves.storeOf(root, ""));                    // a plugin without an ID: as before
+        assertEquals(root, Saves.storeOf(root, null));
+        assertTrue(old.isDirectory());
+        File first = Saves.storeOf(root, "b94ad29fe8f9");               // the first console with one takes the old copies
+        assertEquals(new File(root, "b94ad29fe8f9"), first);
+        assertTrue(new File(first, "ULUS10041DATA/2026-12-23_194501").isDirectory());
+        assertFalse(old.exists());
+        File second = Saves.storeOf(root, "0123456789ab");
+        assertEquals(new File(root, "0123456789ab"), second);
+        assertFalse(new File(second, "ULUS10041DATA").exists());
+        assertTrue(new File(first, "ULUS10041DATA/2026-12-23_194501").isDirectory());
+        assertEquals("psp", Saves.consoleName(""));
+        assertEquals("psp", Saves.consoleName("../x"));
+        assertEquals("b94ad29fe8f9", Saves.consoleName("b94ad29fe8f9"));
+    }
+
     @Test public void backupKeepsHistory() throws Exception {
         card();
         Saves s = saves();
@@ -114,6 +189,14 @@ public class ToolsTest {
         Saves.Backup two = s.backup("ULUS10041DATA", WATCH);
         assertTrue(two.made);
         assertEquals(2, s.versions("ULUS10041DATA").size());
+        assertTrue(Saves.wholeVersion(two.version.folder));            // what a folder outside the app gives back
+        File half = tmp.newFolder("half");
+        assertFalse(Saves.wholeVersion(half));
+        java.nio.file.Files.write(new File(half, "pspdb-save.json").toPath(), new byte[0]);
+        assertFalse(Saves.wholeVersion(half));
+        java.nio.file.Files.copy(new File(two.version.folder, "pspdb-save.json").toPath(), new File(half, "pspdb-save.json").toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        assertFalse(Saves.wholeVersion(half));                          // the list without its files
         assertEquals(Arrays.asList("ULUS10041DATA"), s.stored());
         assertEquals(1, s.list(WATCH).saves.size());
         ByteArrayOutputStream zip = new ByteArrayOutputStream();
@@ -315,6 +398,40 @@ public class ToolsTest {
         psp.game = "ULUS10041";
         psp.mode = "xmb";
         fails(ToolException.Code.SCAN_GAME_CHANGED, () -> s.sameGame(client));
+    }
+
+    @Test public void scanGoesOnAfterABreak() throws Exception {
+        psp.mode = "game";
+        psp.game = "ULUS10041";
+        put32(2 * MemScan.CHUNK + 8, 500);
+        psp.dropAfter = MemScan.CHUNK + 5000;           // the link breaks in the second part
+        MemScan s = MemScan.start(client, MemScan.Type.U32, "500", null);
+        assertEquals(1, s.count);
+        assertEquals(-1, psp.dropAfter);                // the break did happen
+        psp.dropAfter = 3000;                           // and once more while the next step reads its pages
+        assertEquals(1, s.refine(client, MemScan.Op.SAME, null, null).count);
+        assertEquals(-1, psp.dropAfter);
+    }
+
+    @Test public void scanAfterABreakIntoAnotherGameIsRefused() throws Exception {
+        psp.mode = "game";
+        psp.game = "ULUS10041";
+        psp.dropAfter = MemScan.CHUNK + 5000;
+        boolean[] swapped = {false};
+        fails(ToolException.Code.SCAN_GAME_CHANGED, () -> MemScan.start(client, MemScan.Type.U8, null, (done, total) -> {
+            if (psp.dropAfter == -1 && !swapped[0]) {       // the PSP came back with another game
+                swapped[0] = true;
+                psp.game = "UCUS98633";
+            }
+            return true;
+        }));
+        assertTrue(swapped[0]);
+    }
+
+    @Test public void scanStopsWhileItWaitsForThePsp() throws Exception {
+        psp.mode = "game";
+        psp.dropAfter = 5000;
+        fails(ToolException.Code.CANCELLED, () -> MemScan.start(client, MemScan.Type.U8, null, (done, total) -> psp.dropAfter != -1));
     }
 
     @Test public void uploadTakesOverTheOldFile() throws Exception {

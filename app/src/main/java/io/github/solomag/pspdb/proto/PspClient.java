@@ -390,6 +390,28 @@ public final class PspClient {
         return PspText.keyValues(utf8(again(() -> call(CMD_INFO, 0, 0, 0, null, SLOW_MS))));
     }
 
+    private volatile String[] drives;
+
+    /**
+     * The PSP's drives, the one the plugin runs from first: {"ms0:"}, or on a PSP Go "ms0:" (the M2
+     * card) and "ef0:" (its own storage). Asked once; a plugin older than 2.15 tells nothing: {"ms0:"}.
+     */
+    public String[] drives() throws IOException {
+        String[] d = drives;
+        if (d == null) {
+            Map<String, String> info = info();
+            boolean go = "ef0:".equals(info.get("root"));
+            d = go ? new String[]{"ef0:", "ms0:"} : info.containsKey("ef_total_mb") ? new String[]{"ms0:", "ef0:"} : new String[]{"ms0:"};
+            drives = d;
+        }
+        return d;
+    }
+
+    /** An "ms0:/..." path of the app's own (the plugin's files, PLUGINS.TXT, saves) on the plugin's drive. */
+    public String at(String path) throws IOException {
+        return path.startsWith("ms0:") ? drives()[0] + path.substring(4) : path;
+    }
+
     public List<DirEntry> list(String path) throws IOException {
         byte[] p = path(path);
         byte[] d = again(() -> call(CMD_LIST, p.length, LIST_ERRORS, 0, p, SLOW_MS));

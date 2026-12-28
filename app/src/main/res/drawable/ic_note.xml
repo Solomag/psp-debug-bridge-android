@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the status bar picture of a job that goes on: the outline of a PSP -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M5,7h14a4,4 0,0 1,4 4v2a4,4 0,0 1,-4 4H5a4,4 0,0 1,-4 -4v-2a4,4 0,0 1,4 -4zM8,9v6h8V9z"/>
+</vector>

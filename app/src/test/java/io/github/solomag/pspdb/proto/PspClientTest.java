@@ -128,6 +128,18 @@ public class PspClientTest {
         assertEquals(List.of("ms0:/ISO/A.CSO", "ms0:/ISO/b.iso", "ms0:/ISO/CAT_x/c.cso", "ms0:/PSP/GAME/CAT_Apps/Tool/eboot.pbp",
                 "ms0:/PSP/GAME/HELLO/EBOOT.PBP"), l);
         assertEquals("CAT_x/c.cso", Games.title(l.get(2)));
+        FakePsp go = new FakePsp();                                      // a PSP Go: its own storage, then the card
+        go.infoMore = "root=ef0:\nef_total_mb=14000\n";
+        for (String f : new String[]{"ef0:/ISO/", "ef0:/ISO/go.iso", "ms0:/ISO/", "ms0:/ISO/card.iso"}) go.files.put(f, new byte[0]);
+        PspClient g = go.client();
+        try {
+            assertEquals(List.of("ef0:/ISO/go.iso", "ms0:/ISO/card.iso"), Games.find(g, () -> false));
+            assertEquals("go.iso", Games.title("ef0:/ISO/go.iso"));
+        } finally {
+            g.close();
+            g.close();
+            go.close();
+        }
         assertEquals("CAT_Apps/Tool", Games.title(l.get(3)));
         int[] asked = {0};
         fails(PspException.Kind.CANCELLED, () -> Games.find(c, () -> ++asked[0] > 3));

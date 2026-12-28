@@ -47,6 +47,8 @@ final class FilesPanel implements Panel {
     private final Rows rows = new Rows();
     private List<DirEntry> entries = new ArrayList<>();
     private String dir = ROOT;
+    /** The PSP's drives once known; a PSP Go has two, and "up" at the top of one leads to the other. */
+    private volatile String[] drives;
     private String cameFrom;
     private int turn;
     private String downloading;         // the PSP file the user is choosing a place for
@@ -146,26 +148,36 @@ final class FilesPanel implements Panel {
     }
 
     @Override public boolean back() {
-        if (dir.equals(ROOT)) return false;
+        if (dir.endsWith(":/")) return false;
         up();
         return true;
     }
 
     private void up() {
-        if (dir.equals(ROOT)) return;
+        if (dir.endsWith(":/")) {
+            String[] d = drives;
+            if (d != null && d.length > 1) load((dir.startsWith(d[0]) ? d[1] : d[0]) + "/");
+            return;
+        }
         cameFrom = dir.substring(dir.lastIndexOf('/') + 1);
         load(PspText.parent(dir));
     }
 
-    private void load(String to) {
+    private void load(String first) {
         int mine = ++turn;
         say(host.getString(R.string.reading), false);
+        String[] went = {first};
         session.run(c -> {
-            List<DirEntry> l = c.list(to);
+            if (drives == null) {
+                drives = c.drives();
+                if (first.equals(ROOT)) went[0] = drives[0] + "/";     // the first look: where the plugin lives
+            }
+            List<DirEntry> l = c.list(went[0]);
             l.sort((a, b) -> a.dir != b.dir ? (a.dir ? -1 : 1) : a.name.compareToIgnoreCase(b.name));
             return l;
         }, l -> {
             if (mine != turn) return;
+            String to = went[0];
             boolean moved = !dir.equals(to);
             dir = to;
             entries = l;

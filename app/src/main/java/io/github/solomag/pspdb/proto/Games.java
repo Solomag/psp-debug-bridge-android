@@ -15,20 +15,25 @@ public final class Games {
     /** Full paths: ISO/CSO files, then the EBOOT.PBP of homebrew. One request per folder; stops between two of them. */
     public static List<String> find(PspClient c, BooleanSupplier stop) throws IOException {
         List<String> out = new ArrayList<>();
-        for (DirEntry e : sorted(c, stop, "ms0:/ISO")) {
+        for (String drive : c.drives()) find(c, stop, drive, out);
+        return out;
+    }
+
+    private static void find(PspClient c, BooleanSupplier stop, String drive, List<String> out) throws IOException {
+        String ISO = drive + Games.ISO.substring(4), HOMEBREW = drive + Games.HOMEBREW.substring(4);
+        for (DirEntry e : sorted(c, stop, drive + "/ISO")) {
             String p = ISO + e.name;
             if (!e.dir && PspText.isIso(e.name)) out.add(p);
             else if (e.dir && !e.name.equalsIgnoreCase("VIDEO"))
                 for (DirEntry in : sorted(c, stop, p)) if (!in.dir && PspText.isIso(in.name)) out.add(p + "/" + in.name);
         }
-        for (DirEntry e : sorted(c, stop, "ms0:/PSP/GAME")) {
+        for (DirEntry e : sorted(c, stop, drive + "/PSP/GAME")) {
             if (!e.dir) continue;
             List<DirEntry> inside = sorted(c, stop, HOMEBREW + e.name);
             if (addEboot(out, HOMEBREW + e.name, inside)) continue;
             for (DirEntry in : inside)
                 if (in.dir) addEboot(out, HOMEBREW + e.name + "/" + in.name, sorted(c, stop, HOMEBREW + e.name + "/" + in.name));
         }
-        return out;
     }
 
     /** How the list names a path: without the common folder and the file name every homebrew has. */

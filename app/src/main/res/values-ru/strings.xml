@@ -325,4 +325,12 @@
     <string name="cut_upload_kept">Загрузка оборвалась. Прежний %1$s остаётся на PSP, если новый не успел дойти целиком.</string>
     <string name="e_too_big">Файл слишком большой (2 ГБ или больше).</string>
     <string name="t_game_changed">На PSP сейчас запущено другое: этот поиск не о нём. Начните поиск заново.</string>
+    <string name="working_channel">Идёт работа</string>
+    <string name="working_text">Идёт работа с PSP</string>
+    <string name="mirror_folder">Папка для копий</string>
+    <string name="mirror_text">Копии сохранений лежат в собственной папке приложения, а она удаляется вместе с ним. Выберите папку (в «Документах», на карте памяти) — копии будут храниться и там, у каждой PSP своя папка. После переустановки выберите ту же папку: копии вернутся.</string>
+    <string name="mirror_now">Сейчас: %s</string>
+    <string name="mirror_choose">Выбрать папку</string>
+    <string name="mirror_done">Скопировано в папку: %1$d, взято из неё: %2$d</string>
+    <string name="mirror_failed">Папка для копий не сработала: %s. Копии есть только на телефоне.</string>
 </resources>

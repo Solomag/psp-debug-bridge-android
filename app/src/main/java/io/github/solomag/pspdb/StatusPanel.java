@@ -74,7 +74,7 @@ final class StatusPanel implements Panel {
 
     private void text(int title, String path, int max) {
         Ui.toast(host, host.getString(R.string.reading));
-        session.run(c -> c.text(path, max), t -> {
+        session.run(c -> c.text(c.at(path), max), t -> {
             String s = t == null ? "" : title == R.string.crash ? PspText.lastCrash(t) : t.trim();
             if (s.isEmpty()) Ui.toast(host, host.getString(title == R.string.crash ? R.string.no_crash : R.string.no_log));
             else Ui.longText(host, title, s, title != R.string.crash);     // the cause of a crash comes first
