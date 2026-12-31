@@ -38,12 +38,12 @@ If it does not connect:
 ## Good to know
 
 - Over Wi-Fi expect about 8–11 pictures a second. “Sharper” sends the full 480×272 picture at about 3 a second, in a game sometimes fewer.
-- Files go at about 100 KB/s.
+- Files go over Wi-Fi at about 0.5 MB/s (plugin 2.16 and newer; older plugins were about a fifth of that). Over USB they are much faster — see the USB line above.
 - During a game the “Memory Stick” line may show 2 GB at most: the firmware tells games no more than that.
 - Starting a game or restarting closes what runs on the PSP. The app asks first. The PSP answers again in up to a minute. Some games leave no memory for Wi-Fi, and then it does not answer until you leave the game.
 - “Start” works for ISO/CSO files and homebrew, not for PS1 and PlayStation Store games. That is the plugin's limit.
 - In the background the app gives the connection up, because the PSP serves one client. A file transfer, a memory scan or a copy of saves that is already running goes on: the app shows a notification while it works (on Android 13 and newer, if you allowed notifications at the first connection; the work goes on either way). Android may still stop it after several hours.
-- A file that is replaced on the PSP with “Upload” is overwritten at once. If the transfer breaks, the old one is gone; the app says so.
+- When “Upload” replaces a file, the new one goes up under another name first and takes the old one's place only once it is whole on the PSP (plugin 2.12.2 and newer), so a broken transfer leaves the old file untouched. With an older plugin the target is emptied at once, and then a broken transfer loses it; the app says which happened.
 - Put a save back, or change plugins, with the PSP in its menu and leave it on until the app says it is done. If a restore is cut off, “Saves” offers to repair it; the save from before stays on the phone.
 - Copies of saves and earlier plugin lists live in the app's own storage and **go away when the app is uninstalled**. To keep the saves, press “Folder for copies” in “Saves” and choose a folder of the phone: every copy is then also written there, and copies found there come back after a reinstall. “Export ZIP” still makes an archive that unpacks into the `saves` folder of the PC tool.
 - With plugin 2.15 the copies of each PSP are kept apart, in a folder named by the ID the plugin gives that PSP. The copies made before go to the first such PSP that connects.
